@@ -405,6 +405,20 @@ export class ApplicationAnalyticsComponent implements OnChanges, OnDestroy {
     {key:'quality_startup_unnamed_earliest_sessions',label:'Unnamed screen at earliest screen timestamp'},
     {key:'quality_startup_duplicate_starts_sessions',label:'Multiple session-start events in reporting window'}
   ];
+  readonly startupDimensions = [
+    {prefix:'STARTUP_SCREEN:',label:'Earliest observed screen name',denominator:'session_to_first_screen_samples'},
+    {prefix:'STARTUP_CLASS:',label:'Earliest observed screen class',denominator:'session_to_first_screen_samples'},
+    {prefix:'STARTUP_BEFORE_EVENT:',label:'Events before first observed screen',denominator:'session_to_first_screen_samples'},
+    {prefix:'STARTUP_NO_SCREEN_EVENT:',label:'Events in sessions without an observed screen',denominator:'quality_startup_no_screen_sessions'}
+  ];
+  startupDimensionRows(prefix:string):{label:string;count:number}[] {
+    return this.selectedMetrics.filter(m=>m.sourceSystem==='BIGQUERY'&&m.serviceName.startsWith(prefix)&&m.metricName==='audit_observed_sessions')
+      .map(m=>({label:m.serviceName.slice(prefix.length).startsWith('v_')?m.serviceName.slice(prefix.length+2):m.serviceName.slice(prefix.length)==='multiple'?'Multiple labels at earliest timestamp':'Unknown / excluded label',count:m.metricValue}))
+      .sort((a,b)=>b.count-a.count||a.label.localeCompare(b.label));
+  }
+  get startupVersionRows():{version:string;metrics:Record<string,number>}[] {
+    return this.versionRows.filter(row=>row.metrics['audit_version_no_screen_sessions']!==undefined);
+  }
   get startupAuditAvailable(): boolean {
     return this.eligibleSessions !== undefined && [...this.startupCategories,...this.startupDiagnostics].every(row=>this.qualityValue(row.key)!==undefined);
   }
