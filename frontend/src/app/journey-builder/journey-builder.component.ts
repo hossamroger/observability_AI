@@ -114,7 +114,7 @@ export class JourneyBuilderComponent implements OnChanges,OnDestroy {
   }
   percent(value:number,total:number):number|null{return total>0?100*value/total:null;}
   get firstCount():number{return this.report?.rows[0]?.reached??0;}
-  get lastCount():number{return this.report?.rows[this.report.rows.length-1]?.reached??0;}
+  get lastCount():number{const rows=this.report?.rows??[];return rows[rows.length-1]?.reached??0;}
   get groupLabel():string{return this.correlation==='SESSION'?'sessions':'transaction-ID groups';}
   seconds(ms:number|null):number|null{return ms==null?null:ms/1000;}
 }
