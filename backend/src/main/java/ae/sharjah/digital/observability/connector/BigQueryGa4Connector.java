@@ -235,8 +235,8 @@ public class BigQueryGa4Connector implements MonitoringConnector {
             .add(param("web", "STRING", web)).add(param("android", "STRING", android))
             .add(param("ios", "STRING", ios))
             .add(param("start", "TIMESTAMP", start.toString()))
-            .add(param("end", "TIMESTAMP", end.toString()))
-            .add(param("home_screen", "STRING", homeScreen));
+            .add(param("end", "TIMESTAMP", end.toString()));
+        if (bucketSeconds >= 0) request.withArray("queryParameters").add(param("home_screen", "STRING", homeScreen));
         if (bucketSeconds > 0) request.withArray("queryParameters").add(param("bucket_us", "INT64", Long.toString(bucketSeconds * 1000000L)));
         String response = http.postForObject("https://bigquery.googleapis.com/bigquery/v2/projects/" + project + "/queries",
                 new HttpEntity<>(request, headers), String.class);
