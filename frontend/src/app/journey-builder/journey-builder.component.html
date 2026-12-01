@@ -1,0 +1,50 @@
+<section class="builder">
+  <header><div><h3>Dynamic journey builder</h3><p>Define an ordered sequence from the discovered events and screens.</p></div><small>On-demand · fixed discovery window</small></header>
+  <fieldset [disabled]="loading">
+    <div class="controls">
+      <label>Journey template <select #template (change)="chooseTemplate(template.value);template.value=''">
+        <option value="">Custom journey / choose a template</option>
+        <optgroup label="Observed candidate templates"><option *ngFor="let p of presets;let i=index" [value]="'preset:'+i">{{p.name}}</option></optgroup>
+        <optgroup label="Saved in this browser"><option *ngFor="let p of saved;let i=index" [value]="'saved:'+i">{{p.name}}</option></optgroup>
+      </select></label>
+      <label>Correlation <select [ngModel]="correlation" (ngModelChange)="changeCorrelation($event)"><option value="SESSION">Same user + session ID</option><option value="TRANSACTION">Same user + transaction ID</option></select></label>
+      <label>Follow-up <select [(ngModel)]="followupMinutes" (ngModelChange)="changed()"><option [ngValue]="5">5 minutes</option><option [ngValue]="15">15 minutes</option><option [ngValue]="30">30 minutes</option></select></label>
+    </div>
+    <p class="note">Templates are candidate sequences, not verified business definitions. Transaction-ID mode supports events only and excludes events without a usable key. IDs are not exposed.</p>
+    <div class="stage-list">
+      <div *ngFor="let stage of stages;let i=index;trackBy:trackIndex" class="stage">
+        <span class="step-number">{{i+1}}</span>
+        <label><span class="sr-only">Stage {{i+1}}</span><select [ngModel]="stage" (ngModelChange)="setStage(i,$event)">
+          <option value="">Choose an event or screen</option>
+          <option *ngIf="stage&&!stageAvailable(stage)" [value]="stage">{{stage}} (not available)</option>
+          <option *ngFor="let option of stageOptions" [value]="option.value">{{option.label}}</option>
+        </select></label>
+        <button type="button" (click)="moveStage(i,-1)" [disabled]="i===0" [attr.aria-label]="'Move stage '+(i+1)+' up'">↑</button>
+        <button type="button" (click)="moveStage(i,1)" [disabled]="i===stages.length-1" [attr.aria-label]="'Move stage '+(i+1)+' down'">↓</button>
+        <button type="button" (click)="removeStage(i)" [disabled]="stages.length<=2" [attr.aria-label]="'Remove stage '+(i+1)">Remove</button>
+      </div>
+    </div>
+    <div class="controls"><button type="button" (click)="addStage()" [disabled]="stages.length>=6">+ Add stage</button><button class="primary" type="button" (click)="run()" [disabled]="!canRun">{{loading?'Analyzing…':'Analyze journey'}}</button></div>
+    <p class="note" *ngIf="!validWindow">The discovery window must be longer than the follow-up duration. Choose a longer discovery period or shorter follow-up.</p>
+    <p class="note" *ngIf="!validStages">Select 2–6 available stages. Unobserved or unknown labels cannot be selected.</p>
+    <details><summary>Save or manage journey definitions</summary><div class="controls"><label>Journey name <input [(ngModel)]="name" maxlength="80" placeholder="Name this journey"></label><button type="button" (click)="save()" [disabled]="!name.trim()||!validStages">Save definition</button></div><div class="saved" *ngFor="let item of saved;let i=index"><span>{{item.name}}</span><button type="button" (click)="removeSaved(i)">Remove</button></div></details>
+  </fieldset>
+  <p class="note" role="status" *ngIf="note">{{note}}</p>
+  <p class="error" role="alert" *ngIf="error">{{error}}</p>
+  <p class="empty" role="status" *ngIf="loading">Analyzing ordered stages in BigQuery…</p>
+  <ng-container *ngIf="report as result">
+    <p class="note">{{result.windowStartUtc | date:'medium'}} – {{result.windowEndUtc | date:'medium'}} · {{result.followupMinutes}} min follow-up · {{groupLabel}}</p>
+    <div class="kpis"><div><small>Eligible starting groups</small><strong>{{firstCount | number}}</strong></div><div><small>Final stage observed</small><strong>{{lastCount | number}}</strong></div><div><small>Observed completion</small><strong>{{(percent(lastCount,firstCount) | number:'1.0-1') ?? '—'}}<ng-container *ngIf="firstCount>0">%</ng-container></strong></div></div>
+    <h4>Ordered journey funnel</h4>
+    <div class="funnel-row" *ngFor="let row of result.rows;let i=index">
+      <div class="funnel-label"><strong>{{i+1}}. {{row.stage}}</strong><span>{{row.reached | number}} · {{(percent(row.reached,firstCount) | number:'1.0-1') ?? '—'}}<ng-container *ngIf="firstCount>0">%</ng-container></span></div>
+      <div class="track"><div [style.width.%]="percent(row.reached,firstCount)??0"></div></div>
+      <p class="note" *ngIf="i>0">Not observed after previous matched stage: {{result.rows[i-1].reached-row.reached | number}}</p>
+    </div>
+    <h4>Stage timing · seconds from previous matched stage</h4>
+    <div class="table-scroll"><table><thead><tr><th>Stage</th><th>Matched groups</th><th>Average</th><th>P50</th><th>P95</th><th>P99</th></tr></thead><tbody><tr *ngFor="let row of result.rows;let i=index"><td>{{row.stage}}</td><td>{{row.reached | number}}</td><td>{{(seconds(row.averageMs) | number:'1.0-2') ?? '—'}}</td><td>{{(seconds(row.p50Ms) | number:'1.0-2') ?? '—'}}</td><td>{{(seconds(row.p95Ms) | number:'1.0-2') ?? '—'}}</td><td>{{(seconds(row.p99Ms) | number:'1.0-2') ?? '—'}}</td></tr></tbody></table></div>
+    <h4>Correlation key coverage · all matching events in the window</h4>
+    <div class="table-scroll"><table><thead><tr><th>Stage</th><th>Observed events</th><th>Events with key</th><th>Missing key</th><th>Coverage</th></tr></thead><tbody><tr *ngFor="let row of result.rows"><td>{{row.stage}}</td><td>{{row.observedEvents | number}}</td><td>{{row.keyedEvents | number}}</td><td>{{row.observedEvents-row.keyedEvents | number}}</td><td>{{(percent(row.keyedEvents,row.observedEvents) | number:'1.0-1') ?? '—'}}<ng-container *ngIf="row.observedEvents>0">%</ng-container></td></tr></tbody></table></div>
+    <p class="note">One earliest start per correlation group. The first stage must leave a full follow-up interval inside the report. Each later stage uses the earliest strictly later timestamp within that interval; ties are not ordered. Repeated attempts are not separated. A missing stage is not a confirmed failure. Completion is observed sequence coverage, not a transaction success rate or native screen-rendering time. Percentiles are approximate; timings exclude unmatched stages.</p>
+  </ng-container>
+</section>
