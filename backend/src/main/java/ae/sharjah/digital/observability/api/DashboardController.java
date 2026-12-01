@@ -80,6 +80,14 @@ public class DashboardController {
         return applicationRanges.history(minutes);
     }
 
+    @org.springframework.web.bind.annotation.PostMapping("/application-explorer")
+    public Map<String,Object> applicationExplorer(
+            @org.springframework.web.bind.annotation.RequestParam(required=false) Integer minutes,
+            @org.springframework.web.bind.annotation.RequestParam(required=false) String from,
+            @org.springframework.web.bind.annotation.RequestParam(required=false) String to) {
+        return applicationRanges.explorer(minutes,from,to);
+    }
+
     @GetMapping("/application-history")
     public List<MetricObservation> applicationHistory(
             @org.springframework.web.bind.annotation.RequestParam String platform,
