@@ -37,6 +37,7 @@
       <p class="note">Sessions and users are distinct within each row; do not sum across screen names, classes, event types or versions. All-version screen counts are independently aggregated.</p>
     </ng-container>
     <ng-template #journeyCandidates>
+      <app-journey-builder [platform]="platform" [discovery]="result"></app-journey-builder>
       <p class="note">Candidate event names matched by keywords; inspect actual definitions before using them as journey stages. All other events remain accessible in Events.</p>
       <div class="table-scroll"><table><thead><tr><th>Candidate event</th><th>Events</th><th>Sessions</th></tr></thead><tbody><tr *ngFor="let row of candidateEvents;trackBy:trackRow"><td><button class="link" (click)="selectedEvent=row.label">{{decode(row.label)}}</button></td><td>{{row.events | number}}</td><td>{{row.sessions | number}}</td></tr></tbody></table></div>
       <p class="empty" *ngIf="!candidateEvents.length">No candidate names found in this period.</p>
