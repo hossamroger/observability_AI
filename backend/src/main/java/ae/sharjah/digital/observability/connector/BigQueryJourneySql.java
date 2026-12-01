@@ -36,12 +36,13 @@ final class BigQueryJourneySql {
         for(int i=0;i<definition.stages.size();i++) {
             if(i>0)sql.append(" UNION ALL ");
             sql.append("SELECT ").append(i).append(" AS idx,t").append(i).append(" AS reached_at,");
-            sql.append(i==0?"CAST(NULL AS FLOAT64)":"(t"+i+"-t"+(i-1)+")/1000.0").append(" AS duration_ms FROM ").append(previous);
+            sql.append(i==0?"CAST(NULL AS FLOAT64)":"(t"+i+"-t"+(i-1)+")/1000.0").append(" AS duration_ms,").append(i==0?"CAST(NULL AS FLOAT64)":"(t"+i+"-t0)/1000.0").append(" AS elapsed_ms FROM ").append(previous);
         }
         sql.append("), stats AS (SELECT idx,COUNT(reached_at) AS reached,AVG(duration_ms) AS average_ms,")
-            .append("APPROX_QUANTILES(duration_ms,100) AS quantiles FROM durations GROUP BY idx) ")
+            .append("APPROX_QUANTILES(duration_ms,100) AS quantiles, AVG(elapsed_ms) AS elapsed_average_ms, APPROX_QUANTILES(elapsed_ms,100) AS elapsed_quantiles FROM durations GROUP BY idx) ")
             .append("SELECT idx,COALESCE(reached,0),COALESCE(observed_events,0),COALESCE(keyed_events,0),average_ms,")
-            .append("quantiles[SAFE_OFFSET(50)],quantiles[SAFE_OFFSET(95)],quantiles[SAFE_OFFSET(99)] ")
+            .append("quantiles[SAFE_OFFSET(50)],quantiles[SAFE_OFFSET(95)],quantiles[SAFE_OFFSET(99)], elapsed_average_ms, ")
+            .append("elapsed_quantiles[SAFE_OFFSET(50)],elapsed_quantiles[SAFE_OFFSET(95)],elapsed_quantiles[SAFE_OFFSET(99)] ")
             .append("FROM UNNEST(GENERATE_ARRAY(0,").append(definition.stages.size()-1)
             .append(")) idx LEFT JOIN stats USING(idx) LEFT JOIN coverage USING(idx) ORDER BY idx");
         return sql.toString();
