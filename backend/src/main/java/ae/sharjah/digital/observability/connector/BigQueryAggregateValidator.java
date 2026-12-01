@@ -40,6 +40,8 @@ final class BigQueryAggregateValidator {
                         + metrics.get("workflow_initiation_success_events") + metrics.get("workflow_initiation_failure_events");
                 require(classified + metrics.get("quality_unclassified_workflow_events") == metrics.get("workflow_total_events"));
             }
+            ordered(metrics, "quality_missing_screen_name_events", "screen_view_events");
+            StartupQualityValidator.validate(metrics);
             ordered(metrics, "session_to_home_samples", "session_to_first_screen_samples");
             ordered(metrics, "session_to_first_screen_samples", "session_start_eligible_sessions");
             ordered(metrics, "payment_to_purchase_samples", "payment_initiated_events");
