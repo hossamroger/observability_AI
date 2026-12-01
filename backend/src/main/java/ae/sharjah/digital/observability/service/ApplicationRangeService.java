@@ -2,6 +2,7 @@ package ae.sharjah.digital.observability.service;
 
 import ae.sharjah.digital.observability.connector.BigQueryGa4Connector;
 import ae.sharjah.digital.observability.domain.CollectionBatch;
+import ae.sharjah.digital.observability.domain.JourneyDefinition;
 import ae.sharjah.digital.observability.domain.MetricObservation;
 import java.time.Duration;
 import java.time.Instant;
@@ -58,8 +59,24 @@ public class ApplicationRangeService {
         return runReport(connector,resolveWindow(minutes,from,to,connector.latestAvailableEnd()),-1);
     }
 
+    public Map<String,Object> journey(String platform,String correlation,int followupMinutes,java.util.List<String> stages,String from,String to) {
+        BigQueryGa4Connector connector=connectors.getIfAvailable();
+        if(!enabled||connector==null) throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,"On-demand analytics disabled");
+        JourneyDefinition definition;
+        try {definition=new JourneyDefinition(platform,correlation,followupMinutes,stages);}
+        catch(IllegalArgumentException invalid){throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Invalid journey definition");}
+        Instant[] window=resolveWindow(null,from,to,connector.latestAvailableEnd());
+        if(Duration.between(window[0],window[1]).compareTo(Duration.ofMinutes(followupMinutes))<=0)
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Reporting window must exceed the follow-up duration");
+        return runReport(connector,window,-2,definition);
+    }
+
     private Map<String, Object> runReport(BigQueryGa4Connector connector, Instant[] window, int bucketSeconds) {
-        String key = bucketSeconds + "/" + window[0] + "/" + window[1];
+        return runReport(connector,window,bucketSeconds,null);
+    }
+
+    private Map<String, Object> runReport(BigQueryGa4Connector connector, Instant[] window, int bucketSeconds, JourneyDefinition journey) {
+        String key = bucketSeconds + "/" + window[0] + "/" + window[1] + (journey==null?"":"/"+journey.key());
         synchronized (this) {
             CachedRange existing = cache.get(key);
             if (existing != null && System.nanoTime() - existing.createdNanos < TimeUnit.MINUTES.toNanos(5)) return existing.response;
@@ -70,13 +87,19 @@ public class ApplicationRangeService {
             lastStarted = System.nanoTime();
         }
         try {
-            CollectionBatch batch = bucketSeconds == -1 ? null : bucketSeconds == 0 ? connector.collectWindow(window[0], window[1])
+            CollectionBatch batch = bucketSeconds < 0 ? null : bucketSeconds == 0 ? connector.collectWindow(window[0], window[1])
                     : connector.collectHistory(window[0], window[1], bucketSeconds);
             Map<String, Object> response = new LinkedHashMap<>();
             response.put("windowStartUtc", window[0].toString());
             response.put("windowEndUtc", window[1].toString());
             response.put("generatedAtUtc", Instant.now().toString());
-            if(bucketSeconds == -1) {
+            if(journey!=null) {
+                response.put("rows",connector.collectJourney(window[0],window[1],journey));
+                response.put("platform",journey.platform);
+                response.put("correlation",journey.correlation);
+                response.put("followupMinutes",journey.followupMinutes);
+                response.put("generatedAtUtc",Instant.now().toString());
+            } else if(bucketSeconds == -1) {
                 response.put("rows", connector.collectExplorer(window[0],window[1]));
                 response.put("generatedAtUtc", Instant.now().toString());
             } else {
