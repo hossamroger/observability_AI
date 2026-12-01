@@ -1,0 +1,51 @@
+<section class="panel" *ngIf="mode==='journeys'">
+  <header><h2>Observed journeys</h2><small>Existing BigQuery metrics · not inferred transaction outcomes</small></header>
+  <p class="note" *ngIf="metricWindow as w">Metrics window: {{w.windowStartUtc | date:'MMM d, HH:mm'}} – {{w.windowEndUtc | date:'MMM d, HH:mm'}} · collected {{w.collectedAtUtc | date:'HH:mm:ss'}}</p>
+  <div class="journey-grid" *ngIf="mobile">
+    <section class="journey"><h3>Application startup</h3><div class="journey-stage" *ngFor="let stage of startupRows"><span>{{stage.label}}</span><strong>{{(metric(stage.key) | number:'1.0-0') ?? '—'}}</strong></div><p class="note">Same eligible session cohort; screen events are tracking proxies. Missing stages are not confirmed failures.</p></section>
+    <section class="journey"><h3>Payment journey</h3><div class="journey-stage" *ngFor="let stage of paymentRows"><span>{{stage.label}}</span><strong>{{(metric(stage.key) | number:'1.0-0') ?? '—'}}</strong></div>
+      <div class="journey-stage" *ngIf="platform==='IOS'"><span>Matched duration P95 (s)</span><strong>{{metric('payment_to_purchase_p95_ms')==null?'—':((metric('payment_to_purchase_p95_ms')! /1000) | number:'1.0-2')}}</strong></div>
+      <p class="note">Event counts are not transaction counts. iOS matched timing requires one initiation and purchase with the same correlation identifiers; Android outcome matching has not been established.</p></section>
+  </div>
+  <section class="journey" *ngIf="platform==='WEB'"><h3>Workflow events</h3><div class="journey-stage"><span>Observed workflow events</span><strong>{{(metric('workflow_total_events') | number:'1.0-0') ?? '—'}}</strong></div><p class="note">A correlated application journey has not yet been defined.</p></section>
+  <p class="note">Authentication, service submission and other journeys require verified event definitions and correlation keys. Discovery below suggests candidates by name only; it does not establish a funnel or a completion rate.</p>
+</section>
+<section class="panel">
+  <header><h2>{{mode==='screens'?'Screen catalog':mode==='journeys'?'Journey event discovery':'Event explorer'}}</h2><small>On-demand BigQuery report</small></header>
+  <div class="controls">
+    <label *ngIf="!range">Period <select [ngModel]="period" (ngModelChange)="changePeriod($event)" [disabled]="loading"><option [ngValue]="30">30 minutes</option><option [ngValue]="60">1 hour</option><option [ngValue]="360">6 hours</option><option [ngValue]="1440">24 hours</option><option [ngValue]="10080">7 days</option></select></label>
+    <span class="note" *ngIf="range">Uses the selected historical reporting window</span>
+    <button type="button" class="primary" [disabled]="loading" (click)="load()">{{loading?'Loading…':'Load discovery'}}</button>
+  </div>
+  <p class="note">One report covers all platforms, event types, parameter names and mobile screen labels. No automatic polling. Raw parameter values, user IDs and URLs are excluded. Identifier-shaped labels only; excluded values are grouped as unknown.</p>
+  <p class="error" role="alert" *ngIf="error">{{error}}<ng-container *ngIf="report"> Previous report remains displayed.</ng-container></p>
+  <p class="empty" role="status" *ngIf="loading">Loading aggregate observations…</p>
+  <p class="empty" *ngIf="!loading&&!report&&!error">Load discovery to inspect the events and screens in this period.</p>
+  <ng-container *ngIf="report as result">
+    <p class="note">{{result.windowStartUtc | date:'medium'}} – {{result.windowEndUtc | date:'medium'}} · report generated {{result.generatedAtUtc | date:'medium'}}</p>
+    <ng-container *ngIf="mode!=='journeys';else journeyCandidates">
+      <div class="controls filters">
+        <label>Search <input type="search" [(ngModel)]="search" (ngModelChange)="page=0" placeholder="Search names or classes"></label>
+        <label *ngIf="mode==='screens'">App version <select [(ngModel)]="version" (ngModelChange)="page=0"><option value="">All versions</option><option *ngFor="let v of versions" [value]="v">{{decode(v)}}</option></select></label>
+        <span class="note">{{filteredRows.length}} matching rows</span>
+      </div>
+      <div class="table-scroll"><table><thead><tr><th><button (click)="setSort('label')">Name {{sort==='label'?(descending?'↓':'↑'):''}}</button></th><th *ngIf="mode==='screens'">Screen class</th><th><button (click)="setSort('events')">{{mode==='screens'?'Views':'Events'}} {{sort==='events'?(descending?'↓':'↑'):''}}</button></th><th><button (click)="setSort('sessions')">Sessions {{sort==='sessions'?(descending?'↓':'↑'):''}}</button></th><th><button (click)="setSort('users')">Observed users {{sort==='users'?(descending?'↓':'↑'):''}}</button></th></tr></thead><tbody>
+        <tr *ngFor="let row of visibleRows;trackBy:trackRow"><td><button type="button" class="link" *ngIf="mode==='events'" (click)="selectedEvent=row.label">{{decode(row.label)}}</button><span *ngIf="mode==='screens'">{{decode(row.label)}}</span></td><td *ngIf="mode==='screens'">{{decode(row.detail)}}</td><td>{{row.events | number}}</td><td>{{row.sessions | number}}</td><td>{{row.users | number}}</td></tr>
+      </tbody></table></div>
+      <p class="empty" *ngIf="!filteredRows.length">No matching observations.</p>
+      <div class="pagination" *ngIf="filteredRows.length"><button [disabled]="page===0" (click)="page=page-1">Previous</button><span>Page {{page+1}} of {{pageCount}}</span><button [disabled]="page+1>=pageCount" (click)="page=page+1">Next</button></div>
+      <p class="note">Sessions and users are distinct within each row; do not sum across screen names, classes, event types or versions. All-version screen counts are independently aggregated.</p>
+    </ng-container>
+    <ng-template #journeyCandidates>
+      <p class="note">Candidate event names matched by keywords; inspect actual definitions before using them as journey stages. All other events remain accessible in Events.</p>
+      <div class="table-scroll"><table><thead><tr><th>Candidate event</th><th>Events</th><th>Sessions</th></tr></thead><tbody><tr *ngFor="let row of candidateEvents;trackBy:trackRow"><td><button class="link" (click)="selectedEvent=row.label">{{decode(row.label)}}</button></td><td>{{row.events | number}}</td><td>{{row.sessions | number}}</td></tr></tbody></table></div>
+      <p class="empty" *ngIf="!candidateEvents.length">No candidate names found in this period.</p>
+    </ng-template>
+    <section class="parameter-panel" *ngIf="selectedEventRow as event">
+      <header><h3>{{decode(event.label)}} · parameter keys</h3><button class="link" (click)="selectedEvent=''">Close</button></header>
+      <div class="table-scroll"><table><thead><tr><th>Parameter</th><th>Events containing key</th><th>Coverage</th></tr></thead><tbody><tr *ngFor="let row of parameters;trackBy:trackRow"><td>{{decode(row.detail)}}</td><td>{{row.events | number}}</td><td>{{row.events/event.events*100 | number:'1.0-2'}}%</td></tr></tbody></table></div>
+      <p class="empty" *ngIf="!parameters.length">No parameter keys observed.</p>
+      <p class="note">Only parameter presence is counted, not values or valid correlation coverage. Keys can overlap.</p>
+    </section>
+  </ng-container>
+</section>
