@@ -3,6 +3,7 @@ import { FormsModule } from '@angular/forms';
 import { Component, Input, OnChanges, OnDestroy, SimpleChanges } from '@angular/core';
 import { Subscription } from 'rxjs';
 import { DashboardService } from '../dashboard.service';
+import { EventExplorerComponent } from '../event-explorer/event-explorer.component';
 import { DEFAULT_THRESHOLDS, evaluateInsights, Finding, InsightResult, InsightThresholds, validThresholds } from './reliability-insights';
 import { MetricObservation, Platform, SourceOutcome, ApplicationRange } from '../metric.model';
 
@@ -16,7 +17,7 @@ interface MetricDefinition {
 @Component({
   selector: 'app-application-analytics',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, EventExplorerComponent],
   templateUrl: './application-analytics.component.html',
   styleUrls: ['./application-analytics.component.css']
 })
@@ -101,7 +102,8 @@ export class ApplicationAnalyticsComponent implements OnChanges, OnDestroy {
   get sections(): {key:string;label:string}[] {
     const sections = [{key:'overview',label:'Overview'}];
     if (this.isMobile) sections.push({key:'performance',label:'Performance'},{key:'versions',label:'App versions'});
-    sections.push({key:'trends',label:'Trends'},{key:'diagnostics',label:'Data quality'});
+    if (this.isMobile) sections.push({key:'screens',label:'Screens'});
+    sections.push({key:'journeys',label:'Journeys'},{key:'events',label:'Events'},{key:'trends',label:'Trends'},{key:'diagnostics',label:'Data quality'});
     return sections;
   }
 
