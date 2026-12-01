@@ -240,10 +240,13 @@ public class BigQueryGa4Connector implements MonitoringConnector {
                 java.util.Map<String,Object> item=new java.util.LinkedHashMap<>();
                 item.put("stage",definition.stages.get(idx));item.put("reached",reached);
                 item.put("observedEvents",events);item.put("keyedEvents",keyed);
-                String[] names={"averageMs","p50Ms","p95Ms","p99Ms"};
+                String[] names={"averageMs","p50Ms","p95Ms","p99Ms","elapsedAverageMs","elapsedP50Ms","elapsedP95Ms","elapsedP99Ms"};
                 for(int j=0;j<names.length;j++){
                     JsonNode value=f.path(j+4).path("v");
-                    if(value.isNull()){item.put(names[j],null);continue;}
+                    if(value.isNull()){
+                        if(idx>0&&reached>0)throw new BigQueryCollectionException(BigQueryCollectionException.Category.INVALID_RESULT);
+                        item.put(names[j],null);continue;
+                    }
                     double n=Double.parseDouble(value.asText());
                     if(!Double.isFinite(n)||n<0||n>definition.followupMinutes*60000L||idx==0||reached==0)
                         throw new BigQueryCollectionException(BigQueryCollectionException.Category.INVALID_RESULT);
