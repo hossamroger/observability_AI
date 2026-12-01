@@ -121,7 +121,10 @@ public class BigQueryGa4Connector implements MonitoringConnector {
                         || fields.path(2).path("v").isNull() || fields.path(2).path("v").isMissingNode())
                     throw new BigQueryCollectionException(BigQueryCollectionException.Category.INVALID_RESULT);
                 String metricScope = fields.path(3).path("v").asText();
-                if (!metricScope.equals("GA4_INTRADAY") && !metricScope.matches("APP_VERSION:[A-Za-z0-9][A-Za-z0-9._+-]{0,63}"))
+                boolean auditScope = metricScope.matches("STARTUP_(SCREEN|CLASS|BEFORE_EVENT|NO_SCREEN_EVENT):(unknown|multiple|v_[A-Za-z_][A-Za-z0-9_.$-]{0,63})");
+                if (auditScope && (!metric.equals("audit_observed_sessions") || platform.equals("WEB")))
+                    throw new BigQueryCollectionException(BigQueryCollectionException.Category.INVALID_RESULT);
+                if (!metricScope.equals("GA4_INTRADAY") && !metricScope.matches("APP_VERSION:[A-Za-z0-9][A-Za-z0-9._+-]{0,63}") && !auditScope)
                     throw new BigQueryCollectionException(BigQueryCollectionException.Category.INVALID_RESULT);
                 double value = Double.parseDouble(fields.path(2).path("v").asText());
                 if (!Double.isFinite(value) || value < 0) throw new BigQueryCollectionException(BigQueryCollectionException.Category.INVALID_RESULT);
@@ -255,6 +258,7 @@ public class BigQueryGa4Connector implements MonitoringConnector {
     private static String scopedSelect(String table) {
         return "SELECT platform, event_name, user_pseudo_id, event_timestamp, app_info.version AS app_version, "
             + "(SELECT MAX(p.value.string_value) FROM UNNEST(event_params) p WHERE p.key='firebase_screen') screen_name, "
+            + "(SELECT MAX(p.value.string_value) FROM UNNEST(event_params) p WHERE p.key='firebase_screen_class') screen_class, "
             + "(SELECT MAX(NULLIF(TRIM(p.value.string_value),'')) FROM UNNEST(event_params) p WHERE p.key='transaction_id') transaction_id, "
             + "(SELECT MAX(p.value.int_value) FROM UNNEST(event_params) p WHERE p.key='ga_session_id') session_id, "
             + "(SELECT MAX(LOWER(p.value.string_value)) FROM UNNEST(event_params) p WHERE p.key='action_result') action_result "
