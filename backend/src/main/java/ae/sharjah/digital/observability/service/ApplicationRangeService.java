@@ -52,6 +52,12 @@ public class ApplicationRangeService {
         return runReport(connector, window, bucket);
     }
 
+    public Map<String,Object> explorer(Integer minutes,String from,String to) {
+        BigQueryGa4Connector connector=connectors.getIfAvailable();
+        if(!enabled||connector==null) throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,"On-demand analytics disabled");
+        return runReport(connector,resolveWindow(minutes,from,to,connector.latestAvailableEnd()),-1);
+    }
+
     private Map<String, Object> runReport(BigQueryGa4Connector connector, Instant[] window, int bucketSeconds) {
         String key = bucketSeconds + "/" + window[0] + "/" + window[1];
         synchronized (this) {
@@ -64,15 +70,20 @@ public class ApplicationRangeService {
             lastStarted = System.nanoTime();
         }
         try {
-            CollectionBatch batch = bucketSeconds == 0 ? connector.collectWindow(window[0], window[1])
+            CollectionBatch batch = bucketSeconds == -1 ? null : bucketSeconds == 0 ? connector.collectWindow(window[0], window[1])
                     : connector.collectHistory(window[0], window[1], bucketSeconds);
             Map<String, Object> response = new LinkedHashMap<>();
             response.put("windowStartUtc", window[0].toString());
             response.put("windowEndUtc", window[1].toString());
             response.put("generatedAtUtc", Instant.now().toString());
-            response.put("partial", batch.partial);
-            response.put("bucketSeconds", bucketSeconds);
-            response.put("metrics", batch.observations);
+            if(bucketSeconds == -1) {
+                response.put("rows", connector.collectExplorer(window[0],window[1]));
+                response.put("generatedAtUtc", Instant.now().toString());
+            } else {
+                response.put("partial", batch.partial);
+                response.put("bucketSeconds", bucketSeconds);
+                response.put("metrics", batch.observations);
+            }
             synchronized (this) {
                 cache.put(key, new CachedRange(response));
                 while (cache.size() > 10) cache.remove(cache.keySet().iterator().next());
