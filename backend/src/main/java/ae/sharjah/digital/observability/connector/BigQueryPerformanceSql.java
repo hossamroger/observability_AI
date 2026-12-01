@@ -27,21 +27,25 @@ final class BigQueryPerformanceSql {
             + "WHERE m.metric_value IS NOT NULL "
             + "UNION ALL SELECT platform,'session_start_eligible_sessions',CAST(eligible AS FLOAT64) FROM session_counts) "
             + StartupQualitySql.appendMetrics()
+            + StartupEventDiagnosticsSql.appendMetrics()
             + ", version_samples AS (SELECT platform,IF(REGEXP_CONTAINS(session_version,r'^[A-Za-z0-9][A-Za-z0-9._+-]{0,63}$'),session_version,'UNKNOWN') AS version_name, "
-            + "(first_screen_at-started_at)/1000.0 AS first_ms,(home_at-started_at)/1000.0 AS home_ms FROM session_journeys), "
-            + "version_stats AS (SELECT platform,version_name,COUNT(*) AS eligible,COUNT(first_ms) AS first_count,COUNT(home_ms) AS home_count, "
+            + "(first_screen_at-started_at)/1000.0 AS first_ms,(home_at-started_at)/1000.0 AS home_ms, home_at=first_screen_at AS same_timestamp FROM session_journeys), "
+            + "version_stats AS (SELECT platform,version_name,COUNT(*) AS eligible,COUNT(first_ms) AS first_count,COUNT(home_ms) AS home_count, COUNTIF(same_timestamp) AS same_timestamp_count, "
             + "APPROX_QUANTILES(first_ms,100) AS first_quantiles,APPROX_QUANTILES(home_ms,100) AS home_quantiles FROM version_samples GROUP BY platform,version_name), "
             + "ranked_versions AS (SELECT *,ROW_NUMBER() OVER(PARTITION BY platform ORDER BY eligible DESC,version_name) AS version_rank FROM version_stats), "
             + "version_metrics AS (SELECT platform,m.metric_name,m.metric_value,CONCAT('APP_VERSION:',version_name) AS metric_scope FROM ranked_versions, "
             + "UNNEST([STRUCT('session_start_eligible_sessions' AS metric_name,CAST(eligible AS FLOAT64) AS metric_value), "
             + "STRUCT('session_to_first_screen_samples',CAST(first_count AS FLOAT64)),STRUCT('session_to_home_samples',CAST(home_count AS FLOAT64)), "
+            + "STRUCT('audit_version_no_screen_sessions',CAST(eligible-first_count AS FLOAT64)),STRUCT('audit_version_no_home_sessions',CAST(eligible-home_count AS FLOAT64)), "
+            + "STRUCT('audit_version_same_timestamp_sessions',CAST(same_timestamp_count AS FLOAT64)), "
             + "STRUCT('session_to_first_screen_p50_ms',first_quantiles[SAFE_OFFSET(50)]),STRUCT('session_to_first_screen_p95_ms',first_quantiles[SAFE_OFFSET(95)]),STRUCT('session_to_first_screen_p99_ms',first_quantiles[SAFE_OFFSET(99)]), "
             + "STRUCT('session_to_home_p50_ms',home_quantiles[SAFE_OFFSET(50)]),STRUCT('session_to_home_p95_ms',home_quantiles[SAFE_OFFSET(95)]),STRUCT('session_to_home_p99_ms',home_quantiles[SAFE_OFFSET(99)])]) m "
             + "WHERE version_rank<=20 AND m.metric_value IS NOT NULL) "
             + "SELECT platform,metric_name,metric_value,'GA4_INTRADAY' AS metric_scope FROM base_metrics "
             + "UNION ALL SELECT platform,metric_name,metric_value,'GA4_INTRADAY' FROM performance_metrics "
             + "UNION ALL SELECT platform,metric_name,metric_value,'GA4_INTRADAY' FROM startup_quality_metrics "
-            + "UNION ALL SELECT platform,metric_name,metric_value,metric_scope FROM version_metrics ORDER BY platform,metric_scope,metric_name";
+            + "UNION ALL SELECT platform,metric_name,metric_value,metric_scope FROM version_metrics "
+            + "UNION ALL SELECT platform,metric_name,metric_value,metric_scope FROM startup_dimension_metrics ORDER BY platform,metric_scope,metric_name";
     }
 
     static String sessionJourneys() {
