@@ -37,3 +37,20 @@ export interface ApplicationRange {
   bucketSeconds?: number;
   metrics: MetricObservation[];
 }
+
+export interface ExplorerRow {
+  platform: Platform;
+  kind: 'EVENT' | 'SCREEN' | 'PARAMETER';
+  label: string;
+  detail: string;
+  version: string;
+  events: number;
+  sessions: number;
+  users: number;
+}
+export interface ExplorerReport {
+  windowStartUtc: string;
+  windowEndUtc: string;
+  generatedAtUtc: string;
+  rows: ExplorerRow[];
+}

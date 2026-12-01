@@ -206,6 +206,8 @@
   </ng-container>
 </section>
 </div>
+<app-event-explorer *ngIf="activeSection === 'screens' || activeSection === 'events' || activeSection === 'journeys'"
+  [platform]="selectedPlatform" [mode]="activeSection" [range]="rangeReport" [metrics]="selectedMetrics"></app-event-explorer>
 <div class="workspace-section" [hidden]="activeSection !== 'diagnostics'">
 <section class="service-panel technical">
   <div class="section-heading"><h2>Data quality &amp; coverage</h2><small>BigQuery</small></div>

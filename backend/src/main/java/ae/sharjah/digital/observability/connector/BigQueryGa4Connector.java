@@ -177,6 +177,47 @@ public class BigQueryGa4Connector implements MonitoringConnector {
         }
     }
 
+    /** On-demand catalog, never persisted in the rolling metric store. */
+    public synchronized List<java.util.Map<String,Object>> collectExplorer(Instant start, Instant end) {
+        try {
+            validate();
+            if (!start.isBefore(end) || end.isAfter(latestAvailableEnd())
+                    || java.time.Duration.between(start,end).compareTo(java.time.Duration.ofDays(7))>0)
+                throw new IllegalArgumentException("Unsupported explorer window");
+            JsonNode root=executeQuery(start,end,-1);
+            JsonNode rows=root.path("rows");
+            if(rows.size()>5000) throw new BigQueryCollectionException(BigQueryCollectionException.Category.PAGINATED_RESULT);
+            List<java.util.Map<String,Object>> result=new ArrayList<>();
+            java.util.Set<String> unique=new java.util.HashSet<>();
+            for(JsonNode row:rows){
+                JsonNode fields=row.path("f");
+                String platform=fields.path(0).path("v").asText();
+                String kind=fields.path(1).path("v").asText();
+                String label=fields.path(2).path("v").asText();
+                String detail=fields.path(3).path("v").asText();
+                String version=fields.path(4).path("v").asText();
+                long events=Long.parseLong(fields.path(5).path("v").asText());
+                long sessions=Long.parseLong(fields.path(6).path("v").asText());
+                long users=Long.parseLong(fields.path(7).path("v").asText());
+                String safe="unknown|v_[A-Za-z0-9_.$+-]{1,64}";
+                if(!platform.matches("WEB|ANDROID|IOS")||!kind.matches("EVENT|SCREEN|PARAMETER")||!label.matches(safe)
+                        ||(!detail.isEmpty()&&!detail.matches(safe))||(!version.isEmpty()&&!version.matches(safe))
+                        ||events<=0||sessions<0||users<0||sessions>events||users>events
+                        ||!unique.add(platform+"|"+kind+"|"+label+"|"+detail+"|"+version))
+                    throw new BigQueryCollectionException(BigQueryCollectionException.Category.INVALID_RESULT);
+                java.util.Map<String,Object> item=new java.util.LinkedHashMap<>();
+                item.put("platform",platform); item.put("kind",kind); item.put("label",label);
+                item.put("detail",detail); item.put("version",version); item.put("events",events);
+                item.put("sessions",sessions); item.put("users",users);
+                result.add(item);
+            }
+            LOG.info("event=bigquery_explorer rows={} bytes_processed={} window_start={} window_end={}",result.size(),root.path("totalBytesProcessed").asText("unknown"),start,end);
+            return result;
+        } catch(Exception failure) {
+            throw new IllegalStateException("BigQuery explorer failed",failure);
+        }
+    }
+
     private JsonNode executeQuery(Instant start, Instant end, int bucketSeconds) throws Exception {
         HttpHeaders headers = new HttpHeaders();
         headers.setBearerAuth(credentials().getAccessToken().getTokenValue());
@@ -184,7 +225,7 @@ public class BigQueryGa4Connector implements MonitoringConnector {
         List<String> tables = new BigQueryExportTableResolver(http, project, dataset)
                 .resolve(start, end, zone, headers);
         ObjectNode request = json.createObjectNode();
-        request.put("query", bucketSeconds == 0 ? sql(tables) : historySql(tables));
+        request.put("query", bucketSeconds == -1 ? explorerSql(tables) : bucketSeconds == 0 ? sql(tables) : historySql(tables));
         request.put("useLegacySql", false);
         request.put("location", location);
         request.put("maximumBytesBilled", Long.toString(maximumBytes));
@@ -194,8 +235,8 @@ public class BigQueryGa4Connector implements MonitoringConnector {
             .add(param("web", "STRING", web)).add(param("android", "STRING", android))
             .add(param("ios", "STRING", ios))
             .add(param("start", "TIMESTAMP", start.toString()))
-            .add(param("end", "TIMESTAMP", end.toString()))
-            .add(param("home_screen", "STRING", homeScreen));
+            .add(param("end", "TIMESTAMP", end.toString()));
+        if (bucketSeconds >= 0) request.withArray("queryParameters").add(param("home_screen", "STRING", homeScreen));
         if (bucketSeconds > 0) request.withArray("queryParameters").add(param("bucket_us", "INT64", Long.toString(bucketSeconds * 1000000L)));
         String response = http.postForObject("https://bigquery.googleapis.com/bigquery/v2/projects/" + project + "/queries",
                 new HttpEntity<>(request, headers), String.class);
@@ -248,6 +289,13 @@ public class BigQueryGa4Connector implements MonitoringConnector {
         return scopedSql(tables) + BigQueryHistorySql.appendMetrics();
     }
 
+    static String explorerSql(List<String> tables) {
+        if (tables.isEmpty()) throw new IllegalArgumentException("At least one export table is required");
+        List<String> selections=new ArrayList<>();
+        for(String table:tables) selections.add(scopedSelect(table,true));
+        return "WITH scoped AS ("+String.join(" UNION ALL ",selections)+")"+BigQueryExplorerSql.append();
+    }
+
     private static String scopedSql(List<String> tables) {
         if (tables.isEmpty()) throw new IllegalArgumentException("At least one export table is required");
         List<String> selections = new ArrayList<>();
@@ -255,13 +303,16 @@ public class BigQueryGa4Connector implements MonitoringConnector {
         return "WITH scoped AS (" + String.join(" UNION ALL ", selections) + ")";
     }
 
-    private static String scopedSelect(String table) {
+    private static String scopedSelect(String table) { return scopedSelect(table,false); }
+
+    private static String scopedSelect(String table, boolean explorer) {
         return "SELECT platform, event_name, user_pseudo_id, event_timestamp, app_info.version AS app_version, "
             + "(SELECT MAX(p.value.string_value) FROM UNNEST(event_params) p WHERE p.key='firebase_screen') screen_name, "
             + "(SELECT MAX(p.value.string_value) FROM UNNEST(event_params) p WHERE p.key='firebase_screen_class') screen_class, "
             + "(SELECT MAX(NULLIF(TRIM(p.value.string_value),'')) FROM UNNEST(event_params) p WHERE p.key='transaction_id') transaction_id, "
             + "(SELECT MAX(p.value.int_value) FROM UNNEST(event_params) p WHERE p.key='ga_session_id') session_id, "
             + "(SELECT MAX(LOWER(p.value.string_value)) FROM UNNEST(event_params) p WHERE p.key='action_result') action_result "
+            + (explorer ? ", ARRAY(SELECT DISTINCT p.key FROM UNNEST(event_params) p) AS parameter_keys " : "")
             + "FROM `" + table + "` WHERE event_timestamp >= UNIX_MICROS(@start) AND event_timestamp < UNIX_MICROS(@end) "
             + "AND ((platform='WEB' AND stream_id=@web) OR (platform='ANDROID' AND stream_id=@android) OR (platform='IOS' AND stream_id=@ios)) "
             + "AND NOT EXISTS (SELECT 1 FROM UNNEST(event_params) p WHERE p.key IN ('environment','environment_std') "
