@@ -218,14 +218,62 @@ public class BigQueryGa4Connector implements MonitoringConnector {
         }
     }
 
+    public synchronized List<java.util.Map<String,Object>> collectJourney(Instant start,Instant end,
+            ae.sharjah.digital.observability.domain.JourneyDefinition definition) {
+        try {
+            validate();
+            if(!start.isBefore(end)||end.isAfter(latestAvailableEnd())
+                    ||java.time.Duration.between(start,end).compareTo(java.time.Duration.ofDays(7))>0
+                    ||java.time.Duration.between(start,end).toMinutes()<=definition.followupMinutes)
+                throw new IllegalArgumentException("Invalid journey window");
+            JsonNode root=executeQuery(start,end,-2,definition);
+            List<java.util.Map<String,Object>> result=new ArrayList<>();
+            long previous=Long.MAX_VALUE;
+            for(JsonNode row:root.path("rows")){
+                JsonNode f=row.path("f");
+                int idx=Integer.parseInt(f.path(0).path("v").asText());
+                long reached=Long.parseLong(f.path(1).path("v").asText());
+                long events=Long.parseLong(f.path(2).path("v").asText());
+                long keyed=Long.parseLong(f.path(3).path("v").asText());
+                if(idx!=result.size()||idx>=definition.stages.size()||reached<0||reached>previous||keyed<reached||events<keyed)
+                    throw new BigQueryCollectionException(BigQueryCollectionException.Category.INVALID_RESULT);
+                java.util.Map<String,Object> item=new java.util.LinkedHashMap<>();
+                item.put("stage",definition.stages.get(idx));item.put("reached",reached);
+                item.put("observedEvents",events);item.put("keyedEvents",keyed);
+                String[] names={"averageMs","p50Ms","p95Ms","p99Ms","elapsedAverageMs","elapsedP50Ms","elapsedP95Ms","elapsedP99Ms"};
+                for(int j=0;j<names.length;j++){
+                    JsonNode value=f.path(j+4).path("v");
+                    if(value.isNull()){
+                        if(idx>0&&reached>0)throw new BigQueryCollectionException(BigQueryCollectionException.Category.INVALID_RESULT);
+                        item.put(names[j],null);continue;
+                    }
+                    double n=Double.parseDouble(value.asText());
+                    if(!Double.isFinite(n)||n<0||n>definition.followupMinutes*60000L||idx==0||reached==0)
+                        throw new BigQueryCollectionException(BigQueryCollectionException.Category.INVALID_RESULT);
+                    item.put(names[j],n);
+                }
+                previous=reached;result.add(item);
+            }
+            if(result.size()!=definition.stages.size())throw new BigQueryCollectionException(BigQueryCollectionException.Category.INVALID_RESULT);
+            LOG.info("event=bigquery_journey platform={} correlation={} stages={} bytes_processed={} window_start={} window_end={}",
+                    definition.platform,definition.correlation,result.size(),root.path("totalBytesProcessed").asText("unknown"),start,end);
+            return result;
+        }catch(Exception failure){throw new IllegalStateException("BigQuery journey failed",failure);}
+    }
+
     private JsonNode executeQuery(Instant start, Instant end, int bucketSeconds) throws Exception {
+        return executeQuery(start,end,bucketSeconds,null);
+    }
+
+    private JsonNode executeQuery(Instant start, Instant end, int bucketSeconds,
+            ae.sharjah.digital.observability.domain.JourneyDefinition definition) throws Exception {
         HttpHeaders headers = new HttpHeaders();
         headers.setBearerAuth(credentials().getAccessToken().getTokenValue());
         headers.setContentType(MediaType.APPLICATION_JSON);
         List<String> tables = new BigQueryExportTableResolver(http, project, dataset)
                 .resolve(start, end, zone, headers);
         ObjectNode request = json.createObjectNode();
-        request.put("query", bucketSeconds == -1 ? explorerSql(tables) : bucketSeconds == 0 ? sql(tables) : historySql(tables));
+        request.put("query", definition != null ? journeySql(tables,definition) : bucketSeconds == -1 ? explorerSql(tables) : bucketSeconds == 0 ? sql(tables) : historySql(tables));
         request.put("useLegacySql", false);
         request.put("location", location);
         request.put("maximumBytesBilled", Long.toString(maximumBytes));
@@ -238,6 +286,14 @@ public class BigQueryGa4Connector implements MonitoringConnector {
             .add(param("end", "TIMESTAMP", end.toString()));
         if (bucketSeconds >= 0) request.withArray("queryParameters").add(param("home_screen", "STRING", homeScreen));
         if (bucketSeconds > 0) request.withArray("queryParameters").add(param("bucket_us", "INT64", Long.toString(bucketSeconds * 1000000L)));
+        if(definition!=null){
+            request.withArray("queryParameters").add(param("journey_platform","STRING",definition.platform))
+                .add(param("followup_us","INT64",Long.toString(definition.followupMinutes*60000000L)));
+            for(int i=0;i<definition.stages.size();i++){
+                String[] stage=definition.stages.get(i).split(":",2);
+                request.withArray("queryParameters").add(param("kind"+i,"STRING",stage[0])).add(param("label"+i,"STRING",stage[1]));
+            }
+        }
         String response = http.postForObject("https://bigquery.googleapis.com/bigquery/v2/projects/" + project + "/queries",
                 new HttpEntity<>(request, headers), String.class);
         JsonNode root = awaitQueryResult(json.readTree(response), headers);
@@ -294,6 +350,10 @@ public class BigQueryGa4Connector implements MonitoringConnector {
         List<String> selections=new ArrayList<>();
         for(String table:tables) selections.add(scopedSelect(table,true));
         return "WITH scoped AS ("+String.join(" UNION ALL ",selections)+")"+BigQueryExplorerSql.append();
+    }
+
+    static String journeySql(List<String> tables,ae.sharjah.digital.observability.domain.JourneyDefinition definition) {
+        return scopedSql(tables)+BigQueryJourneySql.append(definition);
     }
 
     private static String scopedSql(List<String> tables) {

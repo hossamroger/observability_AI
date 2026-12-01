@@ -1,7 +1,7 @@
 import { Injectable } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { Observable } from 'rxjs';
-import { DashboardOverview, ApplicationRange, MetricObservation, ExplorerReport } from './metric.model';
+import { DashboardOverview, ApplicationRange, MetricObservation, ExplorerReport, JourneyRequest, JourneyReport } from './metric.model';
 
 @Injectable({ providedIn: 'root' })
 export class DashboardService {
@@ -22,6 +22,10 @@ export class DashboardService {
 
   loadApplicationRange(params: Record<string,string>): Observable<ApplicationRange> {
     return this.http.post<ApplicationRange>(`${this.apiPath}/application-range`, null, {params});
+  }
+
+  loadJourney(request: JourneyRequest): Observable<JourneyReport> {
+    return this.http.post<JourneyReport>(`${this.apiPath}/application-journey`,request);
   }
 
   loadApplicationExplorer(params: Record<string,string>): Observable<ExplorerReport> {

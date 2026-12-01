@@ -88,6 +88,19 @@ public class DashboardController {
         return applicationRanges.explorer(minutes,from,to);
     }
 
+    @org.springframework.web.bind.annotation.PostMapping("/application-journey")
+    public Map<String,Object> applicationJourney(
+            @org.springframework.web.bind.annotation.RequestBody JourneyRequest request) {
+        if(request==null) throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.BAD_REQUEST);
+        return applicationRanges.journey(request.platform,request.correlation,request.followupMinutes,request.stages,request.from,request.to);
+    }
+
+    public static final class JourneyRequest {
+        public String platform,correlation,from,to;
+        public int followupMinutes;
+        public List<String> stages;
+    }
+
     @GetMapping("/application-history")
     public List<MetricObservation> applicationHistory(
             @org.springframework.web.bind.annotation.RequestParam String platform,

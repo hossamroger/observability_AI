@@ -54,3 +54,35 @@ export interface ExplorerReport {
   generatedAtUtc: string;
   rows: ExplorerRow[];
 }
+
+export interface JourneyRequest {
+  platform: Platform;
+  correlation: 'SESSION'|'TRANSACTION';
+  followupMinutes: number;
+  stages: string[];
+  from: string;
+  to: string;
+}
+export interface JourneyStageResult {
+  stage: string;
+  reached: number;
+  observedEvents: number;
+  keyedEvents: number;
+  averageMs: number|null;
+  p50Ms: number|null;
+  p95Ms: number|null;
+  p99Ms: number|null;
+  elapsedAverageMs: number|null;
+  elapsedP50Ms: number|null;
+  elapsedP95Ms: number|null;
+  elapsedP99Ms: number|null;
+}
+export interface JourneyReport {
+  platform: Platform;
+  correlation: JourneyRequest['correlation'];
+  followupMinutes: number;
+  windowStartUtc: string;
+  windowEndUtc: string;
+  generatedAtUtc: string;
+  rows: JourneyStageResult[];
+}
