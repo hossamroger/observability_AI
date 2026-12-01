@@ -26,6 +26,7 @@ final class BigQueryPerformanceSql {
             + "STRUCT('_p95_ms',quantiles[SAFE_OFFSET(95)]),STRUCT('_p99_ms',quantiles[SAFE_OFFSET(99)]), STRUCT('_over_5s',CAST(over5 AS FLOAT64)), STRUCT('_over_10s',CAST(over10 AS FLOAT64)), STRUCT('_over_30s',CAST(over30 AS FLOAT64)), STRUCT('_over_60s',CAST(over60 AS FLOAT64))]) m "
             + "WHERE m.metric_value IS NOT NULL "
             + "UNION ALL SELECT platform,'session_start_eligible_sessions',CAST(eligible AS FLOAT64) FROM session_counts) "
+            + StartupQualitySql.appendMetrics()
             + ", version_samples AS (SELECT platform,IF(REGEXP_CONTAINS(session_version,r'^[A-Za-z0-9][A-Za-z0-9._+-]{0,63}$'),session_version,'UNKNOWN') AS version_name, "
             + "(first_screen_at-started_at)/1000.0 AS first_ms,(home_at-started_at)/1000.0 AS home_ms FROM session_journeys), "
             + "version_stats AS (SELECT platform,version_name,COUNT(*) AS eligible,COUNT(first_ms) AS first_count,COUNT(home_ms) AS home_count, "
@@ -39,6 +40,7 @@ final class BigQueryPerformanceSql {
             + "WHERE version_rank<=20 AND m.metric_value IS NOT NULL) "
             + "SELECT platform,metric_name,metric_value,'GA4_INTRADAY' AS metric_scope FROM base_metrics "
             + "UNION ALL SELECT platform,metric_name,metric_value,'GA4_INTRADAY' FROM performance_metrics "
+            + "UNION ALL SELECT platform,metric_name,metric_value,'GA4_INTRADAY' FROM startup_quality_metrics "
             + "UNION ALL SELECT platform,metric_name,metric_value,metric_scope FROM version_metrics ORDER BY platform,metric_scope,metric_name";
     }
 
@@ -51,6 +53,11 @@ final class BigQueryPerformanceSql {
             + "IF(COUNT(DISTINCT IF(event_name='session_start' AND event_timestamp=started_at,app_version,NULL))=1, MAX(IF(event_name='session_start' AND event_timestamp=started_at,app_version,NULL)),NULL) AS session_version, "
             + "MIN(IF(event_name='screen_view' AND event_timestamp BETWEEN started_at AND started_at+300000000,event_timestamp,NULL)) AS first_screen_at, "
             + "MIN(IF(event_name='screen_view' AND screen_name=@home_screen AND event_timestamp BETWEEN started_at AND started_at+300000000,event_timestamp,NULL)) AS home_at "
+            + ", MIN(IF(event_name='screen_view' AND (screen_name IS NULL OR screen_name!=@home_screen) "
+            + "AND event_timestamp BETWEEN started_at AND started_at+300000000,event_timestamp,NULL)) AS other_screen_at, "
+            + "MIN(IF(event_name='screen_view' AND NULLIF(TRIM(screen_name),'') IS NULL "
+            + "AND event_timestamp BETWEEN started_at AND started_at+300000000,event_timestamp,NULL)) AS unnamed_screen_at, "
+            + "COUNTIF(event_name='session_start') AS start_event_count "
             + "FROM session_events WHERE started_at IS NOT NULL AND started_at < UNIX_MICROS(@end)-300000000 "
             + "GROUP BY platform,user_pseudo_id,session_id,started_at)";
     }

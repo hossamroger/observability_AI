@@ -220,6 +220,24 @@
   <p class="service-note">GA4 active users are not equivalent to BigQuery distinct pseudonymous identifiers. Windows, processing delay and environment filtering differ. No equality test is applied across sources.</p>
   <p class="service-note">The selected BigQuery report or latest source-wide live window is shown. If a platform has no observations in that window, older platform values are not substituted. A missing value is not zero.</p>
 </section>
+<section class="service-panel" *ngIf="isMobile">
+  <div class="section-heading"><h2>Startup telemetry validation</h2><small>Same BigQuery cohort · timestamp evidence</small></div>
+  <p class="service-note" *ngIf="!startupAuditAvailable">No startup validation observations for this window. Select a window with eligible sessions and collect a new report.</p>
+  <ng-container *ngIf="startupAuditAvailable">
+    <p class="service-note">{{eligibleSessions | number:'1.0-0'}} eligible sessions · Categories below are mutually exclusive.</p>
+    <div class="table-scroll"><table class="service-table">
+      <thead><tr><th>Observed sequence</th><th>Sessions</th><th>Share of eligible sessions</th></tr></thead>
+      <tbody><tr *ngFor="let row of startupCategories"><td>{{row.label}}</td><td>{{qualityValue(row.key) | number:'1.0-0'}}</td><td>{{(percent(qualityValue(row.key),eligibleSessions) | number:'1.0-2') ?? '—'}}<ng-container *ngIf="percent(qualityValue(row.key),eligibleSessions) !== null">%</ng-container></td></tr></tbody>
+    </table></div>
+    <h3>Timestamp and instrumentation checks</h3>
+    <div class="table-scroll"><table class="service-table">
+      <thead><tr><th>Diagnostic</th><th>Sessions</th><th>Share of eligible sessions</th></tr></thead>
+      <tbody><tr *ngFor="let row of startupDiagnostics"><td>{{row.label}}</td><td>{{qualityValue(row.key) | number:'1.0-0'}}</td><td>{{(percent(qualityValue(row.key),eligibleSessions) | number:'1.0-2') ?? '—'}}<ng-container *ngIf="percent(qualityValue(row.key),eligibleSessions) !== null">%</ng-container></td></tr></tbody>
+    </table></div>
+    <p class="service-note">Diagnostic rows can overlap. Home as the only earliest label does not prove a direct launch. Equal timestamps can occur in batched GA4 uploads and do not prove simultaneous screen rendering. Missing events are not confirmed failures.</p>
+  </ng-container>
+  <details class="metric-help"><summary>Measurement limitations</summary><p>Both startup metrics use GA4 event timestamps, not native cold-start or frame-rendering time. No alternative client timestamp is substituted without validating its units, origin and instrumentation. The current five-minute eligibility rule and screen labels are unchanged.</p></details>
+</section>
 <details class="service-panel technical">
   <summary>Technical metrics <small>({{technicalMetrics.length}} additional observations)</small></summary>
   <p class="service-note">Secondary counts are retained for diagnostics. Observed users are pseudonymous identifiers, unlike GA4 active users; session start events are not distinct sessions.</p>

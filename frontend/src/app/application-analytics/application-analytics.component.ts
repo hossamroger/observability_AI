@@ -386,11 +386,28 @@ export class ApplicationAnalyticsComponent implements OnChanges, OnDestroy {
       {label:'Events missing user or session ID',key:'quality_missing_session_key_events',denominator:'observed_events'},
       {label:'Session starts missing user or session ID',key:'quality_missing_start_key_events',denominator:'session_start_events'}
     ];
+    if (this.isMobile) checks.push({label:'Screen views missing screen name',key:'quality_missing_screen_name_events',denominator:'screen_view_events'});
     if (this.selectedPlatform === 'IOS') checks.push({label:'Initiation / purchase events missing correlation ID',key:'quality_missing_payment_key_events'});
     if (this.selectedPlatform === 'WEB') checks.push({label:'Workflow events with unclassified result',key:'quality_unclassified_workflow_events',denominator:'workflow_total_events'});
     return checks;
   }
 
+  readonly startupCategories = [
+    {key:'quality_startup_no_screen_sessions',label:'No screen observed'},
+    {key:'quality_startup_screen_no_home_sessions',label:'Screen observed, home not observed'},
+    {key:'quality_startup_home_later_sessions',label:'Home timestamp later than first screen'},
+    {key:'quality_startup_home_only_earliest_sessions',label:'Home is the only screen label at earliest timestamp'},
+    {key:'quality_startup_home_tied_sessions',label:'Home and another / unnamed screen share earliest timestamp'}
+  ];
+  readonly startupDiagnostics = [
+    {key:'quality_startup_first_zero_sessions',label:'First screen timestamp equals session start'},
+    {key:'quality_startup_home_zero_sessions',label:'Home timestamp equals session start'},
+    {key:'quality_startup_unnamed_earliest_sessions',label:'Unnamed screen at earliest screen timestamp'},
+    {key:'quality_startup_duplicate_starts_sessions',label:'Multiple session-start events in reporting window'}
+  ];
+  get startupAuditAvailable(): boolean {
+    return this.eligibleSessions !== undefined && [...this.startupCategories,...this.startupDiagnostics].every(row=>this.qualityValue(row.key)!==undefined);
+  }
   qualityValue(key: string): number | undefined { return this.performanceMetric(key)?.metricValue; }
 
   get technicalMetrics(): MetricObservation[] {
