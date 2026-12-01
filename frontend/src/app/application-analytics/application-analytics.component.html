@@ -238,6 +238,22 @@
   </ng-container>
   <details class="metric-help"><summary>Measurement limitations</summary><p>Both startup metrics use GA4 event timestamps, not native cold-start or frame-rendering time. No alternative client timestamp is substituted without validating its units, origin and instrumentation. The current five-minute eligibility rule and screen labels are unchanged.</p></details>
 </section>
+<details class="service-panel technical" *ngIf="isMobile">
+  <summary>Startup event diagnostics</summary>
+  <p class="service-note">Top 10 labels per group, using the same eligible session cohort. Counts are distinct sessions, not event totals. Only identifier-shaped labels are retained; unnamed or excluded labels are grouped as unknown. Multiple labels at the earliest timestamp are grouped together. Event groups can overlap; missing or unlisted rows do not imply zero.</p>
+  <ng-container *ngFor="let dimension of startupDimensions">
+    <h3>{{dimension.label}}</h3>
+    <div class="table-scroll"><table class="service-table"><thead><tr><th>Label</th><th>Sessions</th><th>Share of applicable sessions</th></tr></thead><tbody>
+      <tr *ngFor="let row of startupDimensionRows(dimension.prefix)"><td>{{row.label}}</td><td>{{row.count | number:'1.0-0'}}</td><td>{{(percent(row.count,qualityValue(dimension.denominator)) | number:'1.0-2') ?? '—'}}<ng-container *ngIf="percent(row.count,qualityValue(dimension.denominator)) !== null">%</ng-container></td></tr>
+    </tbody></table></div>
+    <p class="service-note" *ngIf="!startupDimensionRows(dimension.prefix).length">No matching observations in this report.</p>
+  </ng-container>
+  <h3>Startup evidence by app version</h3>
+  <div class="table-scroll"><table class="service-table"><thead><tr><th>App version</th><th>Eligible sessions</th><th>No screen</th><th>No home</th><th>First and home share timestamp</th></tr></thead><tbody>
+    <tr *ngFor="let row of startupVersionRows"><td>{{row.version}}</td><td>{{row.metrics['session_start_eligible_sessions'] ?? '—'}}</td><td>{{row.metrics['audit_version_no_screen_sessions'] ?? '—'}}</td><td>{{row.metrics['audit_version_no_home_sessions'] ?? '—'}}</td><td>{{row.metrics['audit_version_same_timestamp_sessions'] ?? '—'}}</td></tr>
+  </tbody></table></div>
+  <p class="service-note">Top 20 versions by eligible sessions. Events before the first screen use strictly earlier timestamps; session-start and screen-view events are excluded. Sessions without a screen are observed for five minutes. None of these metrics establish a crash or actual screen-rendering order.</p>
+</details>
 <details class="service-panel technical">
   <summary>Technical metrics <small>({{technicalMetrics.length}} additional observations)</small></summary>
   <p class="service-note">Secondary counts are retained for diagnostics. Observed users are pseudonymous identifiers, unlike GA4 active users; session start events are not distinct sessions.</p>
