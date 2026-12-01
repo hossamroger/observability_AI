@@ -19,6 +19,14 @@ final class BigQueryAggregateValidator {
             if (!observation.metricName.endsWith("_ms")) require(value == Math.floor(value));
             require(metrics.put(observation.metricName, value) == null);
         }
+        for (MetricObservation observation : observations) {
+            if (!observation.serviceName.startsWith("STARTUP_")) continue;
+            Map<String, Double> overall = scopes.get(observation.platform + "|GA4_INTRADAY");
+            String denominator = observation.serviceName.startsWith("STARTUP_NO_SCREEN_EVENT:")
+                    ? "quality_startup_no_screen_sessions" : "session_to_first_screen_samples";
+            require(overall != null && overall.containsKey(denominator)
+                    && observation.metricValue <= overall.get(denominator));
+        }
         for (Map<String, Double> metrics : scopes.values()) {
             ordered(metrics, "observed_users", "observed_events");
             ordered(metrics, "observed_sessions", "observed_events");
@@ -42,6 +50,18 @@ final class BigQueryAggregateValidator {
             }
             ordered(metrics, "quality_missing_screen_name_events", "screen_view_events");
             StartupQualityValidator.validate(metrics);
+            if (metrics.containsKey("audit_version_no_screen_sessions")) {
+                require(metrics.containsKey("session_start_eligible_sessions")
+                        && metrics.containsKey("session_to_first_screen_samples")
+                        && metrics.containsKey("session_to_home_samples")
+                        && metrics.containsKey("audit_version_no_home_sessions")
+                        && metrics.containsKey("audit_version_same_timestamp_sessions"));
+                require(metrics.get("audit_version_no_screen_sessions") + metrics.get("session_to_first_screen_samples")
+                        == metrics.get("session_start_eligible_sessions"));
+                require(metrics.get("audit_version_no_home_sessions") + metrics.get("session_to_home_samples")
+                        == metrics.get("session_start_eligible_sessions"));
+                ordered(metrics, "audit_version_same_timestamp_sessions", "session_to_home_samples");
+            }
             ordered(metrics, "session_to_home_samples", "session_to_first_screen_samples");
             ordered(metrics, "session_to_first_screen_samples", "session_start_eligible_sessions");
             ordered(metrics, "payment_to_purchase_samples", "payment_initiated_events");
