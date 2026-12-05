@@ -36,11 +36,13 @@ public class MetricCollectionService {
             if (!connector.sourceName().equals(batch.sourceSystem))
                 throw new IllegalStateException("Unexpected batch source");
             long elapsedMs = (System.nanoTime() - started) / 1_000_000;
+            long persistenceStarted=System.nanoTime();
             batchPersistence.persist(executionId, batch, elapsedMs);
+            long persistenceMs=(System.nanoTime()-persistenceStarted)/1_000_000;
             String outcome = batch.observations.isEmpty() ? "EMPTY" : batch.partial ? "PARTIAL" : "SUCCESS";
             if (!"SUCCESS".equals(outcome)) retryAfterMillis = PARTIAL;
-            LOG.info("event=metrics_collection_completed execution_id={} source={} outcome={} count={} collection_duration_ms={}",
-                    executionId, connector.sourceName(), outcome, batch.observations.size(), elapsedMs);
+            LOG.info("event=metrics_collection_completed execution_id={} source={} outcome={} count={} collection_duration_ms={} persistence_duration_ms={}",
+                    executionId, connector.sourceName(), outcome, batch.observations.size(), elapsedMs,persistenceMs);
         } catch (Exception failure) {
             long elapsedMs = (System.nanoTime() - started) / 1_000_000;
             String errorType = sanitizedErrorCategory(failure);
