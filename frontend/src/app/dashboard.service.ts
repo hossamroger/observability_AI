@@ -1,7 +1,7 @@
 import { Injectable } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { Observable, timeout } from 'rxjs';
-import { DashboardOverview, ApplicationRange, MetricObservation, ExplorerReport, JourneyRequest, JourneyReport } from './metric.model';
+import { DashboardOverview, ApplicationRange, MetricObservation, ExplorerReport, JourneyRequest, JourneyReport, ScreenFlowReport } from './metric.model';
 
 @Injectable({ providedIn: 'root' })
 export class DashboardService {
@@ -26,6 +26,10 @@ export class DashboardService {
 
   loadJourney(request: JourneyRequest): Observable<JourneyReport> {
     return this.http.post<JourneyReport>(`${this.apiPath}/application-journey`,request);
+  }
+
+  loadScreenFlow(params: Record<string,string>): Observable<ScreenFlowReport> {
+    return this.http.post<ScreenFlowReport>(`${this.apiPath}/application-screen-flow`,null,{params});
   }
 
   loadApplicationExplorer(params: Record<string,string>): Observable<ExplorerReport> {
