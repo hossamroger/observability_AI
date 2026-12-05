@@ -106,7 +106,7 @@ public class MetricCollectionScheduler {
                 }else{
                     consecutiveFailures=Math.min(10,consecutiveFailures+1);
                     if(consecutiveFailures>=3){
-                        delay=Math.max(normal,Math.min(300000L,60000L*(1L<<Math.min(3,consecutiveFailures-3))));
+                        delay=Math.max(normal,Math.min(1800000L,Math.max(30000L,normal)*(1L<<Math.min(4,consecutiveFailures-2))));
                         state="CIRCUIT_OPEN";
                     }else if(result==MetricCollectionService.TRANSIENT_FAILURE&&earlyRetry&&consecutiveFailures==1){
                         delay=Math.min(normal,10000L);state="RETRY_SCHEDULED";
