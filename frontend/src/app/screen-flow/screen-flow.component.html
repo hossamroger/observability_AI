@@ -1,0 +1,57 @@
+<section class="panel">
+  <header><div><h2>Screen behavior</h2><p class="note">Observed navigation paths and reported engagement</p></div><small>BigQuery · on demand</small></header>
+  <div class="controls">
+    <button type="button" class="primary" [disabled]="loading" (click)="load()">{{loading?'Loading…':'Load screen behavior'}}</button>
+    <span class="note">{{discovery?'Uses the loaded screen catalog window':range?'Uses the selected reporting window':'Uses the selected period above'}}</span>
+  </div>
+  <p class="note">No automatic query. This report uses the existing reporting cooldown and byte limit. Screen behavior is not screen rendering time; actual user-action performance belongs to Dynatrace RUM.</p>
+  <p *ngIf="error" class="error" role="alert">{{error}}<ng-container *ngIf="report"> Previous report retained.</ng-container></p>
+  <p *ngIf="loading" class="empty" role="status">Loading aggregated screen paths…</p>
+  <p *ngIf="!report&&!loading&&!error" class="empty">Load a report to inspect recorded screen behavior.</p>
+  <ng-container *ngIf="report as result">
+    <p class="note">{{result.windowStartUtc | date:'medium'}} – {{result.windowEndUtc | date:'medium'}} · generated {{result.generatedAtUtc | date:'medium'}}</p>
+    <div class="tabs">
+      <button type="button" [class.active]="view==='TRANSITION'" (click)="changeView('TRANSITION')">Transitions</button>
+      <button type="button" [class.active]="view==='SCREEN'" (click)="changeView('SCREEN')">Last observed screens</button>
+      <button type="button" [class.active]="view==='ENGAGEMENT'" (click)="changeView('ENGAGEMENT')">Engagement</button>
+    </div>
+    <div class="controls">
+      <label>Search screen <input type="search" [(ngModel)]="search" (ngModelChange)="page=0" placeholder="Name or class"></label>
+      <label *ngIf="view==='TRANSITION'">Direction <select [(ngModel)]="direction" (ngModelChange)="page=0"><option value="ANY">From or to</option><option value="FROM">From</option><option value="TO">To</option></select></label>
+      <label>{{view==='TRANSITION'?'Source app version':'App version'}} <select [(ngModel)]="version" (ngModelChange)="page=0"><option value="">All versions</option><option *ngFor="let v of versions" [value]="v">{{decode(v)}}</option></select></label>
+      <span class="note">{{matchedRows.length | number}} matching rows</span>
+    </div>
+    <div class="table-scroll">
+      <table>
+        <thead><tr>
+          <th><button type="button" (click)="setSort('label')">{{view==='TRANSITION'?'From screen':'Screen'}}{{sortMark('label')}}</button></th>
+          <th *ngIf="view==='TRANSITION'">To screen</th>
+          <th><button type="button" (click)="setSort('observations')">{{view==='TRANSITION'?'Transitions':view==='SCREEN'?'Ordered observations':'Engagement events'}}{{sortMark('observations')}}</button></th>
+          <th><button type="button" (click)="setSort('sessions')">Distinct sessions{{sortMark('sessions')}}</button></th>
+          <ng-container *ngIf="view==='TRANSITION'"><th><button type="button" (click)="setSort('averageMs')">Avg (s){{sortMark('averageMs')}}</button></th><th>P50 (s)</th><th><button type="button" (click)="setSort('p95Ms')">P95 (s){{sortMark('p95Ms')}}</button></th><th>P99 (s)</th></ng-container>
+          <ng-container *ngIf="view==='SCREEN'"><th><button type="button" (click)="setSort('terminal')">Last in window{{sortMark('terminal')}}</button></th><th>Last observation share</th><th>Next order unknown</th></ng-container>
+          <ng-container *ngIf="view==='ENGAGEMENT'"><th><button type="button" (click)="setSort('totalMs')">Total reported (s){{sortMark('totalMs')}}</button></th><th><button type="button" (click)="setSort('averageMs')">Avg per event (s){{sortMark('averageMs')}}</button></th></ng-container>
+        </tr></thead>
+        <tbody><tr *ngFor="let row of visibleRows;trackBy:trackRow">
+          <td class="screen"><strong>{{screenName(row.label,row.detail)}}</strong><small>{{decode(row.detail)}}</small></td>
+          <td class="screen" *ngIf="view==='TRANSITION'"><strong>{{screenName(row.nextLabel,row.nextDetail)}}</strong><small>{{decode(row.nextDetail)}}</small></td>
+          <td>{{row.observations | number}}</td><td>{{row.sessions | number}}</td>
+          <ng-container *ngIf="view==='TRANSITION'"><td>{{seconds(row.averageMs) | number:'1.0-2'}}</td><td>{{seconds(row.p50Ms) | number:'1.0-2'}}</td><td>{{seconds(row.p95Ms) | number:'1.0-2'}}</td><td>{{seconds(row.p99Ms) | number:'1.0-2'}}</td></ng-container>
+          <ng-container *ngIf="view==='SCREEN'"><td>{{row.terminal | number}}</td><td>{{percent(row.terminal,row.observations) | number:'1.0-1'}}%</td><td>{{row.blocked | number}}</td></ng-container>
+          <ng-container *ngIf="view==='ENGAGEMENT'"><td>{{seconds(row.totalMs) | number:'1.0-2'}}</td><td>{{seconds(row.averageMs) | number:'1.0-2'}}</td></ng-container>
+        </tr></tbody>
+      </table>
+    </div>
+    <p *ngIf="!matchedRows.length" class="empty">No matching observations in this report.</p>
+    <div class="pagination" *ngIf="matchedRows.length"><button type="button" [disabled]="page===0" (click)="page=page-1">Previous</button><span>Page {{page+1}} of {{pageCount}}</span><button type="button" [disabled]="page+1>=pageCount" (click)="page=page+1">Next</button></div>
+    <p class="note" *ngIf="view==='TRANSITION'">Consecutive ordered screen timestamps within the same user/session and window, including repeated screen pairs. Time between events may include user activity or background time, not loading latency. Same-timestamp conflicting labels block transitions; the version refers to the source observation. Percentiles are approximate.</p>
+    <p class="note" *ngIf="view==='SCREEN'">Last observation share = last ordered screen observations divided by ordered observations of that screen. A reporting boundary or missing telemetry may end the observed path; this is not a confirmed exit or abandonment rate.</p>
+    <p class="note" *ngIf="view==='ENGAGEMENT'">Positive engagement_time_msec is grouped by the screen labels on the event carrying it, not reconstructed screen dwell time. Time may describe engagement since a previous event; missing values are not zero. Distinct sessions include only keyed events.</p>
+    <details>
+      <summary>Path data quality</summary>
+      <div class="quality"><div><small>Keyed screen timestamp groups</small><strong>{{(quality?.observations | number) ?? '—'}}</strong></div><div><small>Ambiguous / unlabeled groups excluded</small><strong>{{(quality?.terminal | number) ?? '—'}}</strong></div><div><small>Screen events missing session key</small><strong>{{(missingKey?.observations | number) ?? (quality?'0':'—')}}</strong></div></div>
+      <p class="note">Counts are platform-wide for the report, not filtered by app version. Repeated records sharing a timestamp and the same original screen name/class pair are represented once for navigation; the catalog still reports raw screen-view counts. Unknown labels are not inferred from other events.</p>
+    </details>
+    <p class="note">All-version totals are independently aggregated. Session counts cannot be summed across rows. No identifiers or raw parameter values leave BigQuery.</p>
+  </ng-container>
+</section>

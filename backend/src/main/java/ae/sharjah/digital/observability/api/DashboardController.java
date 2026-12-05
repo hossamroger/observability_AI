@@ -97,6 +97,14 @@ public class DashboardController {
         return applicationRanges.explorer(minutes,from,to);
     }
 
+    @org.springframework.web.bind.annotation.PostMapping("/application-screen-flow")
+    public Map<String,Object> applicationScreenFlow(
+            @org.springframework.web.bind.annotation.RequestParam(required=false) Integer minutes,
+            @org.springframework.web.bind.annotation.RequestParam(required=false) String from,
+            @org.springframework.web.bind.annotation.RequestParam(required=false) String to) {
+        return applicationRanges.screenFlow(minutes,from,to);
+    }
+
     @org.springframework.web.bind.annotation.PostMapping("/application-journey")
     public Map<String,Object> applicationJourney(
             @org.springframework.web.bind.annotation.RequestBody JourneyRequest request) {
