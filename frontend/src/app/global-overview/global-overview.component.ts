@@ -34,6 +34,7 @@ const fresh=(time:string|undefined,maxAge:number,now=Date.now()):boolean=>{
 export class GlobalOverviewComponent implements OnChanges,OnDestroy {
   @Input() overview:DashboardOverview|null=null;
   @Input() overviewError='';
+  @Input() serverClockOffsetMs=0;
   @Input() services:GlobalServiceRow[]=[];
   @Input() serviceStart?:string;
   @Input() serviceEnd?:string;
@@ -85,13 +86,14 @@ export class GlobalOverviewComponent implements OnChanges,OnDestroy {
     if(outcome?.status==='EMPTY')return 'No observations returned';
     if(outcome?.status==='PARTIAL')return 'Partial collection';
     if(!metric)return 'No data';
-    return fresh(metric.collectedAtUtc,key==='BIGQUERY'?600000:120000)?'Recently collected':'Stale';
+    return fresh(metric.collectedAtUtc,key==='BIGQUERY'?600000:120000,Date.now()+this.serverClockOffsetMs)?'Recently collected':'Stale';
   }
+  schedule(key:string){return this.overview?.collectionSchedules?.find(s=>s.sourceSystem===key);}
   private tone(state:string):string {
     return state==='Collection failed'||state==='Overview unavailable'?'critical':state==='Recently collected'?'good':state==='No data'?'neutral':'warning';
   }
   private rebuild():void {
-    const data=this.overview?.metrics??[], now=Date.now(), thresholds=this.thresholds();
+    const data=this.overview?.metrics??[], now=Date.now()+this.serverClockOffsetMs, thresholds=this.thresholds();
     this.summaries=APPS.map(platform=>{
       const metrics=latestPlatformMetrics(data,platform);
       const ga4Window=metrics.find(m=>m.sourceSystem==='GA4'&&m.metricName==='active_users_last_30m');
@@ -124,7 +126,7 @@ export class GlobalOverviewComponent implements OnChanges,OnDestroy {
       let label=this.sourceState(source.key,metrics[0]);
       // Scheduled Dynatrace metrics are deliberately omitted from the overview payload.
       if(source.key==='DYNATRACE'&&!this.overviewError&&outcome?.status==='SUCCESS')
-        label=fresh(outcome.executedAtUtc,120000)?'Recently collected':'Stale';
+        label=fresh(outcome.executedAtUtc,120000,now)?'Recently collected':'Stale';
       return {...source,label,tone:this.tone(label),time:outcome?.executedAtUtc??metrics[0]?.collectedAtUtc};
     });
     this.backendAvailable=!this.serviceError&&!!this.serviceStart&&fresh(this.serviceEnd,300000,now)&&this.services.length>0;
