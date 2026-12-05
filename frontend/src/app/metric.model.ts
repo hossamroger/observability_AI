@@ -30,12 +30,17 @@ export interface CollectionSchedule {
   lastSuccessfulAtUtc: string|null;
   nextAttemptAtUtc: string|null;
 }
+export interface Ga4QuotaSnapshot {
+  collectedAtUtc: string;
+  buckets: Record<string,{consumed:number;remaining:number}>;
+}
 export interface DashboardOverview {
   dataMode: 'DEMO' | 'LIVE';
   generatedAtUtc: string;
   metrics: MetricObservation[];
   sourceOutcomes?: SourceOutcome[];
   collectionSchedules?: CollectionSchedule[];
+  ga4Quota?: Ga4QuotaSnapshot;
 }
 
 export interface ApplicationRange {
