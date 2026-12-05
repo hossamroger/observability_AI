@@ -100,3 +100,28 @@ export interface JourneyReport {
   generatedAtUtc: string;
   rows: JourneyStageResult[];
 }
+
+export interface ScreenFlowRow {
+  platform: 'ANDROID'|'IOS';
+  kind: 'SCREEN'|'TRANSITION'|'ENGAGEMENT'|'QUALITY'|'MISSING_KEY';
+  label: string;
+  detail: string;
+  nextLabel: string;
+  nextDetail: string;
+  version: string;
+  observations: number;
+  sessions: number;
+  terminal: number;
+  blocked: number;
+  totalMs: number|null;
+  averageMs: number|null;
+  p50Ms: number|null;
+  p95Ms: number|null;
+  p99Ms: number|null;
+}
+export interface ScreenFlowReport {
+  windowStartUtc: string;
+  windowEndUtc: string;
+  generatedAtUtc: string;
+  rows: ScreenFlowRow[];
+}
