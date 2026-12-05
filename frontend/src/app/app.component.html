@@ -84,7 +84,7 @@
         </svg>
       </section>
     </section>
-    <app-application-analytics *ngIf="!globalView && selectedPlatform !== 'BACKEND'" [selectedPlatform]="selectedPlatform" [selectedMetrics]="selectedMetrics" [sourceOutcomes]="overview?.sourceOutcomes ?? []" [collectionSchedules]="overview?.collectionSchedules ?? []" [serverClockOffsetMs]="serverClockOffsetMs" [overviewError]="errorMessage" [loading]="loading"></app-application-analytics>
+    <app-application-analytics *ngIf="!globalView && selectedPlatform !== 'BACKEND'" [selectedPlatform]="selectedPlatform" [selectedMetrics]="selectedMetrics" [sourceOutcomes]="overview?.sourceOutcomes ?? []" [collectionSchedules]="overview?.collectionSchedules ?? []" [ga4Quota]="overview?.ga4Quota" [serverClockOffsetMs]="serverClockOffsetMs" [overviewError]="errorMessage" [loading]="loading"></app-application-analytics>
     <section class="cards" *ngIf="!globalView && selectedPlatform === 'BACKEND'">
       <article class="metric-card" *ngFor="let metric of backendOtherMetrics">
         <div class="source">{{metric.sourceSystem}} · {{metric.serviceName}}</div>
