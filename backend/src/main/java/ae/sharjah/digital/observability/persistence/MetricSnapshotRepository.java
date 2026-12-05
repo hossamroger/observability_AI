@@ -32,6 +32,33 @@ public class MetricSnapshotRepository {
         }
     }
 
+    /** Called inside the batch transaction. One designated writer per source is required. */
+    public void saveBatch(List<MetricObservation> observations) {
+        if (observations.isEmpty()) return;
+        java.util.Map<String,MetricObservation> latest=new java.util.LinkedHashMap<>();
+        for(MetricObservation metric:observations) {
+            MetricObservation previous=latest.get(metric.id);
+            if(previous==null||metric.collectedAtUtc.isAfter(previous.collectedAtUtc)) latest.put(metric.id,metric);
+        }
+        List<MetricObservation> rows=new java.util.ArrayList<>(latest.values());
+        String insert="INSERT INTO OBS_METRIC_SNAPSHOT "
+                + "(METRIC_ID,SOURCE_SYSTEM,PLATFORM,SERVICE_NAME,METRIC_NAME,METRIC_VALUE,METRIC_UNIT,WINDOW_START_UTC,WINDOW_END_UTC,COLLECTED_AT_UTC,IS_DEMO) "
+                + "SELECT ?,?,?,?,?,?,?,?,?,?,? FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM OBS_METRIC_SNAPSHOT WHERE METRIC_ID=?)";
+        String update="UPDATE OBS_METRIC_SNAPSHOT SET METRIC_VALUE=?,METRIC_UNIT=?,COLLECTED_AT_UTC=? WHERE METRIC_ID=? AND COLLECTED_AT_UTC<?";
+        jdbc.batchUpdate(insert,rows,500,(statement,m)->{
+            statement.setString(1,m.id);statement.setString(2,m.sourceSystem);statement.setString(3,m.platform);
+            statement.setString(4,m.serviceName);statement.setString(5,m.metricName);statement.setDouble(6,m.metricValue);
+            statement.setString(7,m.metricUnit);statement.setTimestamp(8,Timestamp.from(m.windowStartUtc));
+            statement.setTimestamp(9,Timestamp.from(m.windowEndUtc));statement.setTimestamp(10,Timestamp.from(m.collectedAtUtc));
+            statement.setInt(11,m.demo?1:0);statement.setString(12,m.id);
+        });
+        jdbc.batchUpdate(update,rows,500,(statement,m)->{
+            statement.setDouble(1,m.metricValue);statement.setString(2,m.metricUnit);
+            statement.setTimestamp(3,Timestamp.from(m.collectedAtUtc));statement.setString(4,m.id);
+            statement.setTimestamp(5,Timestamp.from(m.collectedAtUtc));
+        });
+    }
+
     public List<MetricObservation> findLatestPerMetric(boolean demo) {
         return findLatestPerMetric(demo, true);
     }
