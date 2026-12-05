@@ -25,8 +25,8 @@ public class CollectionBatchPersistence {
                     || !Double.isFinite(metric.metricValue)
                     || metric.windowStartUtc.isAfter(metric.windowEndUtc))
                 throw new IllegalArgumentException("Invalid observation in collection batch");
-            snapshots.save(metric);
         }
+        snapshots.saveBatch(batch.observations);
         boolean empty = batch.observations.isEmpty();
         String category = empty ? "EMPTY_COLLECTION" : batch.partial ? "PARTIAL_COLLECTION" : null;
         String message = empty ? "Source returned no observations; coverage is unknown"
