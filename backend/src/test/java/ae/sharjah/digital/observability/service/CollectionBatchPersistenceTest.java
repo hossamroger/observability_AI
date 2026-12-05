@@ -68,6 +68,23 @@ class CollectionBatchPersistenceTest {
         assertEquals("PARTIAL", logs.findLatestSourceOutcomes().get(0).get("status"));
     }
 
+    @Test void databaseFailureRollsBackMetricsAndOutcome() {
+        MetricObservation invalid=observation(String.join("",Collections.nCopies(201,"x")),2);
+        assertThrows(RuntimeException.class,()->persistence.persist("bad-sql",new CollectionBatch("BIGQUERY",Arrays.asList(observation("a",1),invalid)),1));
+        assertEquals(0,jdbc.queryForObject("SELECT COUNT(*) FROM OBS_METRIC_SNAPSHOT",Integer.class).intValue());
+        assertEquals(0,jdbc.queryForObject("SELECT COUNT(*) FROM OBS_COLLECTION_EXECUTION_LOG",Integer.class).intValue());
+    }
+
+    @Test void batchDeduplicatesAndDoesNotOverwriteNewerObservations() {
+        MetricObservation original=observation("a",1);
+        MetricObservation newer=new MetricObservation(original.id,original.sourceSystem,original.platform,original.serviceName,
+                original.metricName,2,original.metricUnit,original.windowStartUtc,original.windowEndUtc,original.collectedAtUtc.plusSeconds(1),false);
+        persistence.persist("batch",new CollectionBatch("BIGQUERY",Arrays.asList(original,newer,observation("b",3))),1);
+        persistence.persist("older",new CollectionBatch("BIGQUERY",Collections.singletonList(original)),1);
+        assertEquals(2,jdbc.queryForObject("SELECT COUNT(*) FROM OBS_METRIC_SNAPSHOT",Integer.class).intValue());
+        assertEquals(2d,jdbc.queryForObject("SELECT METRIC_VALUE FROM OBS_METRIC_SNAPSHOT WHERE METRIC_NAME='a'",Double.class),0d);
+    }
+
     @Test void newerSourceCorrectionReplacesSameObservation() {
         MetricObservation initial = observation("a", 1);
         MetricObservation corrected = new MetricObservation(initial.id, initial.sourceSystem, initial.platform, initial.serviceName,

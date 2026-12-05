@@ -231,26 +231,18 @@ export class AppComponent implements OnInit, OnDestroy {
   isStale(metric: MetricObservation): boolean { return Date.now() - Date.parse(metric.windowEndUtc) > 300000; }
 
   errorMessage = '';
-  private stream?: EventSource;
   private fallbackRefresh?: ReturnType<typeof setInterval>;
-  private refreshTimer?: ReturnType<typeof setTimeout>;
-  private refreshQueued=false;
-  private destroyed=false;
   lastDashboardReceived?: string;
   serverClockOffsetMs=0;
   private readonly onVisibility=()=>{if(document.visibilityState==='visible')this.refresh();};
   private readonly onOnline=()=>this.refresh();
-  private queueRefresh():void {
-    if(this.destroyed||this.refreshTimer)return;
-    this.refreshTimer=setTimeout(()=>{this.refreshTimer=undefined;this.refresh();},500);
-  }
 
   constructor(private readonly dashboard: DashboardService) {}
 
   ngOnInit(): void {
     this.restoreThresholds();
     this.refresh();
-    this.stream = this.dashboard.observeChanges(() => this.queueRefresh());
+    // Poll every 30 seconds instead of querying the database for every collector notification.
     document.addEventListener('visibilitychange',this.onVisibility);
     window.addEventListener('online',this.onOnline);
     // Re-fetch occasionally even if a proxy disconnects or drops server-sent events.
@@ -258,13 +250,10 @@ export class AppComponent implements OnInit, OnDestroy {
   }
 
   ngOnDestroy(): void {
-    this.destroyed=true;
     document.removeEventListener('visibilitychange',this.onVisibility);
     window.removeEventListener('online',this.onOnline);
-    if(this.refreshTimer)clearTimeout(this.refreshTimer);
     this.historySubscription?.unsubscribe();
     this.overviewSubscription?.unsubscribe();
-    this.stream?.close();
     this.windowSubscription?.unsubscribe();
     if (this.fallbackRefresh) clearInterval(this.fallbackRefresh);
   }
@@ -289,8 +278,8 @@ export class AppComponent implements OnInit, OnDestroy {
   }
 
   refresh(): void {
+    if (this.overviewSubscription && !this.overviewSubscription.closed) return;
     this.refreshWindow();
-    if (this.overviewSubscription && !this.overviewSubscription.closed) {this.refreshQueued=true;return;}
     this.overviewSubscription = this.dashboard.loadOverview().subscribe({
       next: data => {
         const received=Date.now(),server=Date.parse(data.generatedAtUtc);
@@ -300,9 +289,8 @@ export class AppComponent implements OnInit, OnDestroy {
       },
       error: () => {
         this.errorMessage = 'Dashboard refresh failed. Last received observations are retained; check server or connection.';
-        this.loading = false; this.refreshQueued=false;
-      },
-      complete:()=>{if(this.refreshQueued){this.refreshQueued=false;this.queueRefresh();}}
+        this.loading = false;
+      }
     });
   }
 }

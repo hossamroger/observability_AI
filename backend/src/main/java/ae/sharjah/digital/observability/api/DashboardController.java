@@ -27,6 +27,8 @@ public class DashboardController {
     private ae.sharjah.digital.observability.service.MetricCollectionScheduler collector;
     @org.springframework.beans.factory.annotation.Autowired(required=false)
     private ae.sharjah.digital.observability.connector.Ga4RealtimeConnector ga4;
+    @org.springframework.beans.factory.annotation.Autowired
+    private ae.sharjah.digital.observability.service.OverviewReadService overviewReads;
 
     public DashboardController(MetricSnapshotRepository snapshots,
             LiveUpdatePublisher updates,
@@ -61,14 +63,15 @@ public class DashboardController {
 
     @GetMapping("/overview")
     public Map<String, Object> overview(@org.springframework.web.bind.annotation.RequestParam(defaultValue="true") boolean includeServiceMetrics) {
-        List<MetricObservation> metrics = snapshots.findLatestPerMetric(demoMode, includeServiceMetrics);
+        ae.sharjah.digital.observability.service.OverviewReadService.Snapshot snapshot=overviewReads.read(includeServiceMetrics);
         Map<String, Object> response = new LinkedHashMap<>();
         response.put("dataMode", demoMode ? "DEMO" : "LIVE");
         response.put("generatedAtUtc", Instant.now().toString());
-        response.put("metrics", metrics);
+        response.put("metrics", snapshot.metrics);
+        response.put("snapshotReadAtUtc",snapshot.readAt.toString());
         response.put("collectionSchedules",collector==null||demoMode?java.util.Collections.emptyList():collector.status());
         if(!demoMode&&ga4!=null&&!ga4.quotaSnapshot().isEmpty()) response.put("ga4Quota",ga4.quotaSnapshot());
-        response.put("sourceOutcomes", demoMode ? java.util.Collections.emptyList() : executionLogs.findLatestSourceOutcomes());
+        response.put("sourceOutcomes", snapshot.outcomes);
         return response;
     }
 
