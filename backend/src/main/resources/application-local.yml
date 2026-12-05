@@ -11,6 +11,9 @@ spring:
     driver-class-name: org.h2.Driver
     username: sa
     password: ''
+    hikari:
+      connection-timeout: 5000
+      leak-detection-threshold: 15000
   sql:
     init:
       mode: always
