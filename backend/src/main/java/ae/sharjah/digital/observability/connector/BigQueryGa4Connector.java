@@ -36,6 +36,8 @@ public class BigQueryGa4Connector implements MonitoringConnector {
     private final ZoneId zone;
     private final long interval, maximumBytes, lag;
     private GoogleCredentials credentials;
+    @Value("${monitoring.bigquery.job-timeout-ms:60000}")
+    private long jobTimeoutMillis=60000L;
 
     public BigQueryGa4Connector(@org.springframework.beans.factory.annotation.Qualifier("bigQueryRestTemplate") RestTemplate http, ObjectMapper json,
             @Value("${monitoring.bigquery.project-id:}") String project,
@@ -278,7 +280,7 @@ public class BigQueryGa4Connector implements MonitoringConnector {
         request.put("location", location);
         request.put("maximumBytesBilled", Long.toString(maximumBytes));
         request.put("timeoutMs", 10000);
-        request.put("jobTimeoutMs", "60000");
+        request.put("jobTimeoutMs", Long.toString(Math.max(10000L,Math.min(180000L,jobTimeoutMillis))));
         request.put("parameterMode", "NAMED");
         request.putArray("queryParameters")
             .add(param("web", "STRING", web)).add(param("android", "STRING", android))
@@ -304,6 +306,10 @@ public class BigQueryGa4Connector implements MonitoringConnector {
             throw new BigQueryCollectionException(BigQueryCollectionException.Category.QUERY_PENDING);
         if (root.hasNonNull("pageToken"))
             throw new BigQueryCollectionException(BigQueryCollectionException.Category.PAGINATED_RESULT);
+        String reportKind=definition!=null?"JOURNEY":bucketSeconds==-1?"EXPLORER":bucketSeconds>0?"HISTORY":"AGGREGATE";
+        LOG.info("event=bigquery_query_usage report_kind={} bytes_processed={} bytes_billed={} cache_hit={} window_start={} window_end={}",
+                reportKind,root.path("totalBytesProcessed").asText("unknown"),root.path("totalBytesBilled").asText("unknown"),
+                root.path("cacheHit").asText("unknown"),start,end);
         return root;
     }
 
