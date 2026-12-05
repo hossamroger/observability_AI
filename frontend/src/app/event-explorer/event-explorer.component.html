@@ -50,3 +50,6 @@
     </section>
   </ng-container>
 </section>
+
+<app-screen-flow *ngIf="mode==='screens' && mobile"
+  [platform]="platform" [period]="period" [range]="range" [discovery]="report"></app-screen-flow>
