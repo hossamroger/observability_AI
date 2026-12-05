@@ -1,6 +1,6 @@
 import { Injectable } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
-import { Observable } from 'rxjs';
+import { Observable, timeout } from 'rxjs';
 import { DashboardOverview, ApplicationRange, MetricObservation, ExplorerReport, JourneyRequest, JourneyReport } from './metric.model';
 
 @Injectable({ providedIn: 'root' })
@@ -9,7 +9,7 @@ export class DashboardService {
   constructor(private readonly http: HttpClient) {}
 
   loadOverview(): Observable<DashboardOverview> {
-    return this.http.get<DashboardOverview>(`${this.apiPath}/overview`, {params: {includeServiceMetrics: false}});
+    return this.http.get<DashboardOverview>(`${this.apiPath}/overview`, {params: {includeServiceMetrics: false}}).pipe(timeout(20000));
   }
 
   loadServiceWindow(minutes: number): Observable<import('./metric.model').MetricObservation[]> {
