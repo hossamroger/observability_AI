@@ -50,7 +50,7 @@
     <details>
       <summary>Path data quality</summary>
       <div class="quality"><div><small>Keyed screen timestamp groups</small><strong>{{(quality?.observations | number) ?? '—'}}</strong></div><div><small>Ambiguous / unlabeled groups excluded</small><strong>{{(quality?.terminal | number) ?? '—'}}</strong></div><div><small>Screen events missing session key</small><strong>{{(missingKey?.observations | number) ?? (quality?'0':'—')}}</strong></div></div>
-      <p class="note">Counts are platform-wide for the report, not filtered by app version. Repeated records sharing a timestamp and normalized screen pair are represented once for navigation; the catalog still reports raw screen-view counts. Unknown labels are not inferred from other events.</p>
+      <p class="note">Counts are platform-wide for the report, not filtered by app version. Repeated records sharing a timestamp and the same original screen name/class pair are represented once for navigation; the catalog still reports raw screen-view counts. Unknown labels are not inferred from other events.</p>
     </details>
     <p class="note">All-version totals are independently aggregated. Session counts cannot be summed across rows. No identifiers or raw parameter values leave BigQuery.</p>
   </ng-container>
