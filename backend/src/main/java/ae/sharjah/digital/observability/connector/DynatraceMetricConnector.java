@@ -36,7 +36,7 @@ public class DynatraceMetricConnector implements MonitoringConnector {
     private String managementZoneId;
     private final DynatraceServiceNameResolver names = new DynatraceServiceNameResolver();
 
-    public DynatraceMetricConnector(RestTemplate http, ObjectMapper json,
+    public DynatraceMetricConnector(@org.springframework.beans.factory.annotation.Qualifier("dynatraceRestTemplate") RestTemplate http, ObjectMapper json,
             @Value("${monitoring.dynatrace.url}") String baseUrl,
             @Value("${monitoring.dynatrace.api-token}") String token,
             @Value("${monitoring.dynatrace.metric-selector}") String metricSelector,
