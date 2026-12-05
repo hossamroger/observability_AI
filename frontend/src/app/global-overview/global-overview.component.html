@@ -2,7 +2,7 @@
   <div class="strip-title"><strong>Data sources</strong><small>Latest collection</small></div>
   <div class="source-item" *ngFor="let source of sources">
     <span class="source-mark" [attr.data-source]="source.key">{{source.key==='BIGQUERY'?'BQ':source.key==='DYNATRACE'?'DT':source.key}}</span>
-    <div><strong>{{source.name}}</strong><div class="source-status" [attr.data-tone]="source.tone"><i></i>{{source.label}}</div><small *ngIf="source.time">{{source.time | date:'MMM d, HH:mm:ss'}}</small></div>
+    <div><strong>{{source.name}}</strong><div class="source-status" [attr.data-tone]="source.tone"><i></i>{{source.label}}</div><small *ngIf="source.time">{{source.time | date:'MMM d, HH:mm:ss'}}</small><ng-container *ngIf="schedule(source.key) as plan"><small *ngIf="plan.consecutiveFailures>0">{{plan.state}} · {{plan.consecutiveFailures}} incomplete</small><small *ngIf="plan.consecutiveFailures>0 && plan.nextAttemptAtUtc">Next: {{plan.nextAttemptAtUtc | date:'HH:mm:ss'}}</small></ng-container></div>
   </div>
 </section>
 <div class="section-label"><h2>Platform overview</h2><span>Live source windows · independent collection times</span></div>
