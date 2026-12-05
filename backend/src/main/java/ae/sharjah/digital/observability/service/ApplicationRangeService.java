@@ -59,6 +59,12 @@ public class ApplicationRangeService {
         return runReport(connector,resolveWindow(minutes,from,to,connector.latestAvailableEnd()),-1);
     }
 
+    public Map<String,Object> screenFlow(Integer minutes,String from,String to) {
+        BigQueryGa4Connector connector=connectors.getIfAvailable();
+        if(!enabled||connector==null) throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,"On-demand analytics disabled");
+        return runReport(connector,resolveWindow(minutes,from,to,connector.latestAvailableEnd()),-3);
+    }
+
     public Map<String,Object> journey(String platform,String correlation,int followupMinutes,java.util.List<String> stages,String from,String to) {
         BigQueryGa4Connector connector=connectors.getIfAvailable();
         if(!enabled||connector==null) throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,"On-demand analytics disabled");
@@ -98,6 +104,9 @@ public class ApplicationRangeService {
                 response.put("platform",journey.platform);
                 response.put("correlation",journey.correlation);
                 response.put("followupMinutes",journey.followupMinutes);
+                response.put("generatedAtUtc",Instant.now().toString());
+            } else if(bucketSeconds == -3) {
+                response.put("rows",connector.collectScreenFlow(window[0],window[1]));
                 response.put("generatedAtUtc",Instant.now().toString());
             } else if(bucketSeconds == -1) {
                 response.put("rows", connector.collectExplorer(window[0],window[1]));
