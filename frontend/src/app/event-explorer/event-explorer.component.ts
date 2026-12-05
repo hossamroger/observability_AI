@@ -4,11 +4,12 @@ import { FormsModule } from '@angular/forms';
 import { Subscription } from 'rxjs';
 import { DashboardService } from '../dashboard.service';
 import { JourneyBuilderComponent } from '../journey-builder/journey-builder.component';
+import { ScreenFlowComponent } from '../screen-flow/screen-flow.component';
 import { ApplicationRange, ExplorerReport, ExplorerRow, MetricObservation, Platform } from '../metric.model';
 
 type SortKey='label'|'events'|'sessions'|'users';
 @Component({
-  selector:'app-event-explorer', standalone:true, imports:[CommonModule,FormsModule,JourneyBuilderComponent],
+  selector:'app-event-explorer', standalone:true, imports:[CommonModule,FormsModule,JourneyBuilderComponent,ScreenFlowComponent],
   templateUrl:'./event-explorer.component.html',styleUrls:['./event-explorer.component.css']
 })
 export class EventExplorerComponent implements OnChanges,OnDestroy {
