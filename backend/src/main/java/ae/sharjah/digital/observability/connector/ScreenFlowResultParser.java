@@ -60,7 +60,30 @@ final class ScreenFlowResultParser {
             }
             result.add(item);
         }
+        reconcile(result);
         return result;
+    }
+    private static void reconcile(List<Map<String,Object>> rows) {
+        Map<String,Long> remaining=new LinkedHashMap<>();
+        for(Map<String,Object> row:rows) {
+            if("SCREEN".equals(row.get("kind"))) {
+                String key=screenKey(row);
+                require(!remaining.containsKey(key));
+                remaining.put(key,(Long)row.get("observations")-(Long)row.get("terminal")-(Long)row.get("blocked"));
+            }
+        }
+        for(Map<String,Object> row:rows) {
+            if("TRANSITION".equals(row.get("kind"))) {
+                String key=screenKey(row);
+                require(remaining.containsKey(key));
+                long count=remaining.get(key)-(Long)row.get("observations");
+                require(count>=0);remaining.put(key,count);
+            }
+        }
+        for(long value:remaining.values()) require(value==0);
+    }
+    private static String screenKey(Map<String,Object> row) {
+        return row.get("platform")+"|"+row.get("label")+"|"+row.get("detail")+"|"+row.get("version");
     }
     private static void require(boolean condition){
         if(!condition)throw new BigQueryCollectionException(BigQueryCollectionException.Category.INVALID_RESULT);
