@@ -5,7 +5,7 @@ import { Subscription } from 'rxjs';
 import { DashboardService } from '../dashboard.service';
 import { EventExplorerComponent } from '../event-explorer/event-explorer.component';
 import { DEFAULT_THRESHOLDS, evaluateInsights, Finding, InsightResult, InsightThresholds, validThresholds } from './reliability-insights';
-import { MetricObservation, Platform, SourceOutcome, ApplicationRange } from '../metric.model';
+import { MetricObservation, Platform, SourceOutcome, ApplicationRange, CollectionSchedule } from '../metric.model';
 
 interface MetricDefinition {
   key: string;
@@ -84,7 +84,7 @@ export class ApplicationAnalyticsComponent implements OnChanges, OnDestroy {
   get insightResult():InsightResult {
     return evaluateInsights({platform:this.selectedPlatform,metrics:this.selectedMetrics,
       sourceState:this.freshness(this.bigQueryWindow,'BIGQUERY'),historical:!!this.rangeReport,
-      nowMs:Date.now(),thresholds:this.insightThresholds});
+      nowMs:Date.now()+this.serverClockOffsetMs,thresholds:this.insightThresholds});
   }
   get experienceTimings():{label:string;average:number|null;p95:number|null;samples:number|undefined}[] {
     return [{label:'First screen',key:'session_to_first_screen'},{label:'Home screen',key:'session_to_home'}].map(stage=>{
@@ -327,6 +327,10 @@ export class ApplicationAnalyticsComponent implements OnChanges, OnDestroy {
   }
   @Input() loading = false;
   @Input() sourceOutcomes: SourceOutcome[] = [];
+  @Input() collectionSchedules: CollectionSchedule[] = [];
+  @Input() serverClockOffsetMs=0;
+  @Input() overviewError='';
+  schedule(source:string):CollectionSchedule|undefined{return this.collectionSchedules.find(s=>s.sourceSystem===source);}
   outcome(source: string): SourceOutcome | undefined { return source === 'BIGQUERY' && this.rangeReport ? undefined : this.sourceOutcomes.find(o => o.sourceSystem === source); }
 
   get isMobile(): boolean { return this.selectedPlatform === 'ANDROID' || this.selectedPlatform === 'IOS'; }
@@ -433,13 +437,14 @@ export class ApplicationAnalyticsComponent implements OnChanges, OnDestroy {
 
   freshness(metric: MetricObservation | undefined, source: 'GA4' | 'BIGQUERY'): string {
     if (source === 'BIGQUERY' && this.rangeReport) return this.rangeReport.partial ? 'Report: partial coverage' : 'On-demand report';
+    if(this.overviewError)return 'Overview unavailable';
     const outcome = this.outcome(source);
     if (outcome && outcome.status !== 'SUCCESS') {
       return outcome.status === 'FAILED' ? 'Collection failed' : outcome.status === 'EMPTY' ? 'No observations returned' : 'Partial collection';
     }
     if (!metric) return 'No data';
-    const age = Date.now() - Date.parse(metric.collectedAtUtc);
-    if (!Number.isFinite(age)) return 'Unknown';
+    const age = Date.now()+this.serverClockOffsetMs - Date.parse(metric.collectedAtUtc);
+    if (!Number.isFinite(age)||age < -60000) return 'Unknown';
     return age > (source === 'GA4' ? 120000 : 600000) ? 'Stale' : 'Recently collected';
   }
 
