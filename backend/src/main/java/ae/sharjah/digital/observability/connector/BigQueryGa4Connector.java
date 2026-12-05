@@ -220,6 +220,19 @@ public class BigQueryGa4Connector implements MonitoringConnector {
         }
     }
 
+    public synchronized List<java.util.Map<String,Object>> collectScreenFlow(Instant start,Instant end) {
+        try {
+            validate();
+            if(!start.isBefore(end)||end.isAfter(latestAvailableEnd())
+                    ||java.time.Duration.between(start,end).compareTo(java.time.Duration.ofDays(7))>0)
+                throw new IllegalArgumentException("Invalid screen flow window");
+            JsonNode root=executeQuery(start,end,-3);
+            List<java.util.Map<String,Object>> result=ScreenFlowResultParser.parse(root.path("rows"));
+            LOG.info("event=bigquery_screen_flow rows={} window_start={} window_end={}",result.size(),start,end);
+            return result;
+        }catch(Exception failure){throw new IllegalStateException("BigQuery screen flow failed",failure);}
+    }
+
     public synchronized List<java.util.Map<String,Object>> collectJourney(Instant start,Instant end,
             ae.sharjah.digital.observability.domain.JourneyDefinition definition) {
         try {
@@ -275,7 +288,7 @@ public class BigQueryGa4Connector implements MonitoringConnector {
         List<String> tables = new BigQueryExportTableResolver(http, project, dataset)
                 .resolve(start, end, zone, headers);
         ObjectNode request = json.createObjectNode();
-        request.put("query", definition != null ? journeySql(tables,definition) : bucketSeconds == -1 ? explorerSql(tables) : bucketSeconds == 0 ? sql(tables) : historySql(tables));
+        request.put("query", definition != null ? journeySql(tables,definition) : bucketSeconds == -3 ? screenFlowSql(tables) : bucketSeconds == -1 ? explorerSql(tables) : bucketSeconds == 0 ? sql(tables) : historySql(tables));
         request.put("useLegacySql", false);
         request.put("location", location);
         request.put("maximumBytesBilled", Long.toString(maximumBytes));
@@ -306,7 +319,7 @@ public class BigQueryGa4Connector implements MonitoringConnector {
             throw new BigQueryCollectionException(BigQueryCollectionException.Category.QUERY_PENDING);
         if (root.hasNonNull("pageToken"))
             throw new BigQueryCollectionException(BigQueryCollectionException.Category.PAGINATED_RESULT);
-        String reportKind=definition!=null?"JOURNEY":bucketSeconds==-1?"EXPLORER":bucketSeconds>0?"HISTORY":"AGGREGATE";
+        String reportKind=definition!=null?"JOURNEY":bucketSeconds==-3?"SCREEN_FLOW":bucketSeconds==-1?"EXPLORER":bucketSeconds>0?"HISTORY":"AGGREGATE";
         LOG.info("event=bigquery_query_usage report_kind={} bytes_processed={} bytes_billed={} cache_hit={} window_start={} window_end={}",
                 reportKind,root.path("totalBytesProcessed").asText("unknown"),root.path("totalBytesBilled").asText("unknown"),
                 root.path("cacheHit").asText("unknown"),start,end);
@@ -352,6 +365,13 @@ public class BigQueryGa4Connector implements MonitoringConnector {
         return scopedSql(tables) + BigQueryHistorySql.appendMetrics();
     }
 
+    static String screenFlowSql(List<String> tables) {
+        if(tables.isEmpty()) throw new IllegalArgumentException("At least one export table is required");
+        List<String> selections=new ArrayList<>();
+        for(String table:tables) selections.add(scopedSelect(table,false,true));
+        return "WITH scoped AS ("+String.join(" UNION ALL ",selections)+")"+BigQueryScreenFlowSql.append();
+    }
+
     static String explorerSql(List<String> tables) {
         if (tables.isEmpty()) throw new IllegalArgumentException("At least one export table is required");
         List<String> selections=new ArrayList<>();
@@ -372,7 +392,9 @@ public class BigQueryGa4Connector implements MonitoringConnector {
 
     private static String scopedSelect(String table) { return scopedSelect(table,false); }
 
-    private static String scopedSelect(String table, boolean explorer) {
+    private static String scopedSelect(String table, boolean explorer) { return scopedSelect(table,explorer,false); }
+
+    private static String scopedSelect(String table, boolean explorer, boolean flow) {
         return "SELECT platform, event_name, user_pseudo_id, event_timestamp, app_info.version AS app_version, "
             + "(SELECT MAX(p.value.string_value) FROM UNNEST(event_params) p WHERE p.key='firebase_screen') screen_name, "
             + "(SELECT MAX(p.value.string_value) FROM UNNEST(event_params) p WHERE p.key='firebase_screen_class') screen_class, "
@@ -380,6 +402,7 @@ public class BigQueryGa4Connector implements MonitoringConnector {
             + "(SELECT MAX(p.value.int_value) FROM UNNEST(event_params) p WHERE p.key='ga_session_id') session_id, "
             + "(SELECT MAX(LOWER(p.value.string_value)) FROM UNNEST(event_params) p WHERE p.key='action_result') action_result "
             + (explorer ? ", ARRAY(SELECT DISTINCT p.key FROM UNNEST(event_params) p) AS parameter_keys " : "")
+            + (flow ? ", (SELECT MAX(p.value.int_value) FROM UNNEST(event_params) p WHERE p.key='engagement_time_msec') AS engagement_ms " : "")
             + "FROM `" + table + "` WHERE event_timestamp >= UNIX_MICROS(@start) AND event_timestamp < UNIX_MICROS(@end) "
             + "AND ((platform='WEB' AND stream_id=@web) OR (platform='ANDROID' AND stream_id=@android) OR (platform='IOS' AND stream_id=@ios)) "
             + "AND NOT EXISTS (SELECT 1 FROM UNNEST(event_params) p WHERE p.key IN ('environment','environment_std') "
