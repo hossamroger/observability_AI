@@ -37,7 +37,7 @@ public class BigQueryGa4Connector implements MonitoringConnector {
     private final long interval, maximumBytes, lag;
     private GoogleCredentials credentials;
 
-    public BigQueryGa4Connector(RestTemplate http, ObjectMapper json,
+    public BigQueryGa4Connector(@org.springframework.beans.factory.annotation.Qualifier("bigQueryRestTemplate") RestTemplate http, ObjectMapper json,
             @Value("${monitoring.bigquery.project-id:}") String project,
             @Value("${monitoring.bigquery.dataset-id:}") String dataset,
             @Value("${monitoring.bigquery.location:}") String location,
@@ -278,6 +278,7 @@ public class BigQueryGa4Connector implements MonitoringConnector {
         request.put("location", location);
         request.put("maximumBytesBilled", Long.toString(maximumBytes));
         request.put("timeoutMs", 10000);
+        request.put("jobTimeoutMs", "60000");
         request.put("parameterMode", "NAMED");
         request.putArray("queryParameters")
             .add(param("web", "STRING", web)).add(param("android", "STRING", android))
@@ -317,7 +318,7 @@ public class BigQueryGa4Connector implements MonitoringConnector {
                 .queryParam("location", location)
                 .queryParam("timeoutMs", 2000)
                 .build().encode().toUri();
-        for (int attempt = 0; attempt < 2; attempt++) {
+        for (int attempt = 0; attempt < 4; attempt++) {
             String response = http.exchange(uri, org.springframework.http.HttpMethod.GET,
                     new HttpEntity<Void>(headers), String.class).getBody();
             result = json.readTree(response);
