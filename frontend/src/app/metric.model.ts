@@ -22,11 +22,20 @@ export interface SourceOutcome {
   executedAtUtc: string;
 }
 
+export interface CollectionSchedule {
+  sourceSystem: string;
+  state: 'AWAITING'|'SCHEDULED'|'COLLECTING'|'RETRY_SCHEDULED'|'DEGRADED'|'CIRCUIT_OPEN'|'RECOVERY_PROBE'|'RATE_LIMIT_BACKOFF';
+  intervalMs: number;
+  consecutiveFailures: number;
+  lastSuccessfulAtUtc: string|null;
+  nextAttemptAtUtc: string|null;
+}
 export interface DashboardOverview {
   dataMode: 'DEMO' | 'LIVE';
   generatedAtUtc: string;
   metrics: MetricObservation[];
   sourceOutcomes?: SourceOutcome[];
+  collectionSchedules?: CollectionSchedule[];
 }
 
 export interface ApplicationRange {
