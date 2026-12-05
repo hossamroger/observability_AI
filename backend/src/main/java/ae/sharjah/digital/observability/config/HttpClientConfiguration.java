@@ -23,14 +23,37 @@ public class HttpClientConfiguration {
     @Bean
     @Primary
     public RestTemplate monitoringRestTemplate() {
-        return createClient(new SimpleClientHttpRequestFactory());
+        return createClient(new SimpleClientHttpRequestFactory(),5000,12000);
+    }
+
+    @Bean
+    public RestTemplate ga4RestTemplate(
+            @Value("${monitoring.ga4.connect-timeout-ms:10000}") int connect,
+            @Value("${monitoring.ga4.read-timeout-ms:20000}") int read) {
+        return createClient(new SimpleClientHttpRequestFactory(),connect,read);
+    }
+
+    @Bean
+    public RestTemplate bigQueryRestTemplate(
+            @Value("${monitoring.bigquery.connect-timeout-ms:10000}") int connect,
+            @Value("${monitoring.bigquery.read-timeout-ms:30000}") int read) {
+        return createClient(new SimpleClientHttpRequestFactory(),connect,read);
+    }
+
+    @Bean
+    public RestTemplate dynatraceRestTemplate(
+            @Value("${monitoring.dynatrace.connect-timeout-ms:10000}") int connect,
+            @Value("${monitoring.dynatrace.read-timeout-ms:20000}") int read) {
+        return createClient(new SimpleClientHttpRequestFactory(),connect,read);
     }
 
     @Bean
     public RestTemplate elkRestTemplate(
+            @Value("${monitoring.elk.connect-timeout-ms:10000}") int connect,
+            @Value("${monitoring.elk.read-timeout-ms:20000}") int read,
             @Value("${monitoring.elk.ssl-verification-enabled:true}") boolean verify,
             Environment environment) throws GeneralSecurityException {
-        if (verify) return createClient(new SimpleClientHttpRequestFactory());
+        if (verify) return createClient(new SimpleClientHttpRequestFactory(),connect,read);
         if (!environment.acceptsProfiles(Profiles.of("local"))
                 || environment.acceptsProfiles(Profiles.of("weblogic"))) {
             throw new IllegalStateException("ELK insecure TLS is permitted only in local development");
@@ -54,12 +77,14 @@ public class HttpClientConfiguration {
                     https.setHostnameVerifier((hostname, session) -> true);
                 }
             }
-        });
+        },connect,read);
     }
 
-    private RestTemplate createClient(SimpleClientHttpRequestFactory factory) {
-        factory.setConnectTimeout(5000);
-        factory.setReadTimeout(12000);
+    private RestTemplate createClient(SimpleClientHttpRequestFactory factory,int connect,int read) {
+        if(connect<1000||connect>60000||read<1000||read>120000)
+            throw new IllegalArgumentException("Invalid monitoring HTTP timeout");
+        factory.setConnectTimeout(connect);
+        factory.setReadTimeout(read);
         return new RestTemplate(factory);
     }
 }
