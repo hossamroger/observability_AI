@@ -39,7 +39,7 @@ public class Ga4RealtimeConnector implements MonitoringConnector {
     private final GoogleCredentials credentials;
     private final Map<String, String> productionStreams;
 
-    public Ga4RealtimeConnector(RestTemplate http, ObjectMapper json,
+    public Ga4RealtimeConnector(@org.springframework.beans.factory.annotation.Qualifier("ga4RestTemplate") RestTemplate http, ObjectMapper json,
             @Value("${monitoring.ga4.property-id}") String propertyId,
             @Value("${monitoring.ga4.credentials-path:}") String credentialsPath,
             @Value("${monitoring.ga4.streams.web:}") String webStream,
