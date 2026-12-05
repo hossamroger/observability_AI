@@ -25,8 +25,10 @@ public class MetricCollectionService {
     }
 
     /** Failures are isolated by connector; errors are structured, and secrets are never logged. */
+    static final long SUCCESS=-1L, TRANSIENT_FAILURE=-2L, OTHER_FAILURE=-3L, PARTIAL=-4L;
+
     public long collectSource(MonitoringConnector connector) {
-        long retryAfterMillis = -1L; // Non-429 result; no rate-limit backoff.
+        long retryAfterMillis = SUCCESS;
         String executionId = UUID.randomUUID().toString();
         long started = System.nanoTime();
         try {
@@ -36,12 +38,14 @@ public class MetricCollectionService {
             long elapsedMs = (System.nanoTime() - started) / 1_000_000;
             batchPersistence.persist(executionId, batch, elapsedMs);
             String outcome = batch.observations.isEmpty() ? "EMPTY" : batch.partial ? "PARTIAL" : "SUCCESS";
+            if (!"SUCCESS".equals(outcome)) retryAfterMillis = PARTIAL;
             LOG.info("event=metrics_collection_completed execution_id={} source={} outcome={} count={} collection_duration_ms={}",
                     executionId, connector.sourceName(), outcome, batch.observations.size(), elapsedMs);
         } catch (Exception failure) {
             long elapsedMs = (System.nanoTime() - started) / 1_000_000;
             String errorType = sanitizedErrorCategory(failure);
             retryAfterMillis = RateLimitRetry.afterMillis(failure, java.time.Instant.now());
+            if (retryAfterMillis < 0) retryAfterMillis = isTransient(failure) ? TRANSIENT_FAILURE : OTHER_FAILURE;
             // Never persist exception.toString() or vendor response bodies: they can contain secrets.
             try {
                 executionLogs.record(executionId, connector.sourceName(), "FAILED", 0,
@@ -60,6 +64,20 @@ public class MetricCollectionService {
         catch (RuntimeException notificationFailure) { LOG.warn("event=collection_notification_failed source={}", connector.sourceName()); }
         return retryAfterMillis;
     }
+    static boolean isTransient(Throwable failure) {
+        for(Throwable cause=failure;cause!=null;cause=cause.getCause()) {
+            if(cause instanceof HttpStatusCodeException) {
+                int status=((HttpStatusCodeException)cause).getRawStatusCode();
+                return status==502||status==503||status==504;
+            }
+            if(cause instanceof java.net.SocketTimeoutException || cause instanceof java.net.ConnectException
+                    || cause instanceof java.net.NoRouteToHostException || cause instanceof java.net.UnknownHostException
+                    || cause instanceof java.net.SocketException) return true;
+            if(cause.getCause()==cause) break;
+        }
+        return false;
+    }
+
     private String sanitizedErrorCategory(Throwable exception) {
         Throwable cause = exception;
         while (cause != null) {

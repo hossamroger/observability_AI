@@ -233,18 +233,35 @@ export class AppComponent implements OnInit, OnDestroy {
   errorMessage = '';
   private stream?: EventSource;
   private fallbackRefresh?: ReturnType<typeof setInterval>;
+  private refreshTimer?: ReturnType<typeof setTimeout>;
+  private refreshQueued=false;
+  private destroyed=false;
+  lastDashboardReceived?: string;
+  serverClockOffsetMs=0;
+  private readonly onVisibility=()=>{if(document.visibilityState==='visible')this.refresh();};
+  private readonly onOnline=()=>this.refresh();
+  private queueRefresh():void {
+    if(this.destroyed||this.refreshTimer)return;
+    this.refreshTimer=setTimeout(()=>{this.refreshTimer=undefined;this.refresh();},500);
+  }
 
   constructor(private readonly dashboard: DashboardService) {}
 
   ngOnInit(): void {
     this.restoreThresholds();
     this.refresh();
-    this.stream = this.dashboard.observeChanges(() => this.refresh());
+    this.stream = this.dashboard.observeChanges(() => this.queueRefresh());
+    document.addEventListener('visibilitychange',this.onVisibility);
+    window.addEventListener('online',this.onOnline);
     // Re-fetch occasionally even if a proxy disconnects or drops server-sent events.
     this.fallbackRefresh = setInterval(() => this.refresh(), 30000);
   }
 
   ngOnDestroy(): void {
+    this.destroyed=true;
+    document.removeEventListener('visibilitychange',this.onVisibility);
+    window.removeEventListener('online',this.onOnline);
+    if(this.refreshTimer)clearTimeout(this.refreshTimer);
     this.historySubscription?.unsubscribe();
     this.overviewSubscription?.unsubscribe();
     this.stream?.close();
@@ -273,10 +290,19 @@ export class AppComponent implements OnInit, OnDestroy {
 
   refresh(): void {
     this.refreshWindow();
-    if (this.overviewSubscription && !this.overviewSubscription.closed) return;
+    if (this.overviewSubscription && !this.overviewSubscription.closed) {this.refreshQueued=true;return;}
     this.overviewSubscription = this.dashboard.loadOverview().subscribe({
-      next: data => { this.overview = data; this.errorMessage = ''; this.loading = false; },
-      error: () => { this.errorMessage = 'Backend unavailable. Verify the local server and proxy.'; this.loading = false; }
+      next: data => {
+        const received=Date.now(),server=Date.parse(data.generatedAtUtc);
+        this.serverClockOffsetMs=Number.isFinite(server)?server-received:0;
+        this.lastDashboardReceived=new Date(received).toLocaleString();
+        this.overview = data; this.errorMessage = ''; this.loading = false;
+      },
+      error: () => {
+        this.errorMessage = 'Dashboard refresh failed. Last received observations are retained; check server or connection.';
+        this.loading = false; this.refreshQueued=false;
+      },
+      complete:()=>{if(this.refreshQueued){this.refreshQueued=false;this.queueRefresh();}}
     });
   }
 }

@@ -31,8 +31,14 @@
     <div class="source-detail-grid">
       <div *ngFor="let source of sourceContexts; trackBy: trackSource"><strong>{{source.name}}</strong>
         <ng-container *ngIf="source.window as w"><p>Window: {{w.windowStartUtc | date:'medium'}} – {{w.windowEndUtc | date:'medium'}} ({{(windowMinutes(w) | number:'1.0-1') ?? '—'}} min)<br>Collected: {{w.collectedAtUtc | date:'medium'}}</p></ng-container>
+        <p *ngIf="schedule(source.key) as plan">Collector: {{plan.state}} · {{plan.consecutiveFailures}} consecutive incomplete attempts<br>Next attempt: {{(plan.nextAttemptAtUtc | date:'medium') ?? 'In progress'}}<br>Last successful collection (this process): {{(plan.lastSuccessfulAtUtc | date:'medium') ?? '—'}}</p>
         <p *ngIf="outcome(source.key) as result">Latest attempt: {{result.executedAtUtc | date:'medium'}} · {{result.status}}<ng-container *ngIf="result.errorCategory"> · {{result.errorCategory}}</ng-container></p>
       </div>
+    </div>
+    <div class="quota-details" *ngIf="ga4Quota as quota">
+      <strong>GA4 Realtime quota</strong><p>Last reported {{quota.collectedAtUtc | date:'medium'}}. Values are from the last successful API response, not a live balance. Consumed is the amount reported for the request.</p>
+      <div class="table-scroll"><table class="service-table"><thead><tr><th>Quota bucket</th><th>Consumed</th><th>Remaining</th></tr></thead><tbody>
+      <tr *ngFor="let bucket of quota.buckets | keyvalue"><td>{{bucket.key}}</td><td>{{bucket.value.consumed | number}}</td><td>{{bucket.value.remaining | number}}</td></tr></tbody></table></div>
     </div>
     <p>GA4 and BigQuery use different windows and user definitions. Recent collection does not guarantee complete telemetry. Relative reports end at a five-minute boundary after the source delay. Long queries may exceed the byte limit; five-minute reports have no eligible startup cohort.</p>
     <p *ngIf="rangeReport">Report generated {{rangeReport.generatedAtUtc | date:'medium'}}; it does not refresh automatically.</p>

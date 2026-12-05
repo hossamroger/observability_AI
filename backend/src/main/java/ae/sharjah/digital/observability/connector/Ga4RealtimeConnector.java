@@ -37,9 +37,11 @@ public class Ga4RealtimeConnector implements MonitoringConnector {
     private final String propertyId;
     private final long intervalMillis;
     private final GoogleCredentials credentials;
+    private volatile Map<String,Object> quotaSnapshot=Collections.emptyMap();
+    public Map<String,Object> quotaSnapshot(){return quotaSnapshot;}
     private final Map<String, String> productionStreams;
 
-    public Ga4RealtimeConnector(RestTemplate http, ObjectMapper json,
+    public Ga4RealtimeConnector(@org.springframework.beans.factory.annotation.Qualifier("ga4RestTemplate") RestTemplate http, ObjectMapper json,
             @Value("${monitoring.ga4.property-id}") String propertyId,
             @Value("${monitoring.ga4.credentials-path:}") String credentialsPath,
             @Value("${monitoring.ga4.streams.web:}") String webStream,
@@ -137,13 +139,20 @@ public class Ga4RealtimeConnector implements MonitoringConnector {
     }
     private void logQuota(JsonNode quota) {
         if (!quota.isObject()) return;
+        Map<String,Object> snapshot=new LinkedHashMap<>();
+        snapshot.put("collectedAtUtc",Instant.now().toString());
+        Map<String,Object> buckets=new LinkedHashMap<>();
         for (String bucket : new String[] {"tokensPerDay", "tokensPerHour", "tokensPerProjectPerHour", "concurrentRequests", "serverErrorsPerProjectPerHour"}) {
             JsonNode status = quota.path(bucket);
             if (status.path("consumed").isIntegralNumber() && status.path("remaining").isIntegralNumber()) {
-                LOG.info("event=ga4_realtime_quota bucket={} consumed={} remaining={}", bucket,
-                        status.path("consumed").asLong(), status.path("remaining").asLong());
+                long consumed=status.path("consumed").asLong(),remaining=status.path("remaining").asLong();
+                Map<String,Long> values=new LinkedHashMap<>();values.put("consumed",consumed);values.put("remaining",remaining);
+                buckets.put(bucket,Collections.unmodifiableMap(values));
+                LOG.info("event=ga4_realtime_quota bucket={} consumed={} remaining={}",bucket,consumed,remaining);
             }
         }
+        snapshot.put("buckets",Collections.unmodifiableMap(buckets));
+        quotaSnapshot=Collections.unmodifiableMap(snapshot);
     }
 
     static double parseCount(JsonNode value) {
