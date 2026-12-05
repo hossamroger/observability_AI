@@ -23,6 +23,8 @@ public class DashboardController {
     private final boolean demoMode;
     @org.springframework.beans.factory.annotation.Autowired
     private ae.sharjah.digital.observability.service.ApplicationRangeService applicationRanges;
+    @org.springframework.beans.factory.annotation.Autowired(required=false)
+    private ae.sharjah.digital.observability.service.MetricCollectionScheduler collector;
 
     public DashboardController(MetricSnapshotRepository snapshots,
             LiveUpdatePublisher updates,
@@ -62,6 +64,7 @@ public class DashboardController {
         response.put("dataMode", demoMode ? "DEMO" : "LIVE");
         response.put("generatedAtUtc", Instant.now().toString());
         response.put("metrics", metrics);
+        response.put("collectionSchedules",collector==null||demoMode?java.util.Collections.emptyList():collector.status());
         response.put("sourceOutcomes", demoMode ? java.util.Collections.emptyList() : executionLogs.findLatestSourceOutcomes());
         return response;
     }
