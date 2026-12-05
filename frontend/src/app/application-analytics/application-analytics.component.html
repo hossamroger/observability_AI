@@ -31,6 +31,7 @@
     <div class="source-detail-grid">
       <div *ngFor="let source of sourceContexts; trackBy: trackSource"><strong>{{source.name}}</strong>
         <ng-container *ngIf="source.window as w"><p>Window: {{w.windowStartUtc | date:'medium'}} – {{w.windowEndUtc | date:'medium'}} ({{(windowMinutes(w) | number:'1.0-1') ?? '—'}} min)<br>Collected: {{w.collectedAtUtc | date:'medium'}}</p></ng-container>
+        <p *ngIf="schedule(source.key) as plan">Collector: {{plan.state}} · {{plan.consecutiveFailures}} consecutive incomplete attempts<br>Next attempt: {{(plan.nextAttemptAtUtc | date:'medium') ?? 'In progress'}}<br>Last successful collection (this process): {{(plan.lastSuccessfulAtUtc | date:'medium') ?? '—'}}</p>
         <p *ngIf="outcome(source.key) as result">Latest attempt: {{result.executedAtUtc | date:'medium'}} · {{result.status}}<ng-container *ngIf="result.errorCategory"> · {{result.errorCategory}}</ng-container></p>
       </div>
     </div>
