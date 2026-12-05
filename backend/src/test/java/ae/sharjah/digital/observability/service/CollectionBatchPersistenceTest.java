@@ -68,6 +68,13 @@ class CollectionBatchPersistenceTest {
         assertEquals("PARTIAL", logs.findLatestSourceOutcomes().get(0).get("status"));
     }
 
+    @Test void databaseFailureRollsBackMetricsAndOutcome() {
+        MetricObservation invalid=observation(String.join("",Collections.nCopies(201,"x")),2);
+        assertThrows(RuntimeException.class,()->persistence.persist("bad-sql",new CollectionBatch("BIGQUERY",Arrays.asList(observation("a",1),invalid)),1));
+        assertEquals(0,jdbc.queryForObject("SELECT COUNT(*) FROM OBS_METRIC_SNAPSHOT",Integer.class).intValue());
+        assertEquals(0,jdbc.queryForObject("SELECT COUNT(*) FROM OBS_COLLECTION_EXECUTION_LOG",Integer.class).intValue());
+    }
+
     @Test void batchDeduplicatesAndDoesNotOverwriteNewerObservations() {
         MetricObservation original=observation("a",1);
         MetricObservation newer=new MetricObservation(original.id,original.sourceSystem,original.platform,original.serviceName,
