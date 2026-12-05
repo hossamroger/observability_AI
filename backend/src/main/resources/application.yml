@@ -25,6 +25,8 @@ monitoring:
     enabled: false
   ga4:
     enabled: false
+    connect-timeout-ms: 10000
+    read-timeout-ms: 20000
     interval-ms: 60000
     property-id: ${GA4_PROPERTY_ID:}
     credentials-path: ${GA4_CREDENTIALS_PATH:}
@@ -34,6 +36,8 @@ monitoring:
       ios: ${GA4_IOS_STREAM_ID:}
   bigquery:
     enabled: false
+    connect-timeout-ms: 10000
+    read-timeout-ms: 30000
     project-id: ${BIGQUERY_PROJECT_ID:}
     dataset-id: ${BIGQUERY_DATASET_ID:}
     location: ${BIGQUERY_LOCATION:}
@@ -45,6 +49,8 @@ monitoring:
     home-screen-name: ${BIGQUERY_HOME_SCREEN_NAME:home_page}
   dynatrace:
     enabled: false
+    connect-timeout-ms: 10000
+    read-timeout-ms: 20000
     url: ${DYNATRACE_URL:}
     api-token: ${DYNATRACE_TOKEN:}
     metric-selector: ${DYNATRACE_METRIC_SELECTOR:}
@@ -52,6 +58,8 @@ monitoring:
     entity-cache-seconds: 900
   elk:
     enabled: false
+    connect-timeout-ms: 10000
+    read-timeout-ms: 20000
     ssl-verification-enabled: true
     url: ${ELASTICSEARCH_URL:}
     api-key: ${ELASTICSEARCH_API_KEY:}
