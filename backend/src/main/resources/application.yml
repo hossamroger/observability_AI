@@ -45,6 +45,7 @@ monitoring:
     property-timezone: ${BIGQUERY_PROPERTY_TIMEZONE:Asia/Dubai}
     interval-ms: 300000
     maximum-bytes-billed: 1073741824
+    job-timeout-ms: 60000
     lag-seconds: 120
     home-screen-name: ${BIGQUERY_HOME_SCREEN_NAME:home_page}
   dynatrace:
