@@ -25,14 +25,14 @@
     <header class="workspace-header">
       <h1><span *ngIf="!globalView">Monitoring /</span> {{globalView ? 'Reliability command center' : platformTitle(selectedPlatform)}}</h1>
       <div class="header-actions">
-        <div class="status"><span class="status-dot" [class.status-error]="!!errorMessage || !overview"></span><span>{{errorMessage ? 'Refresh failed' : overview ? 'Auto refresh · 30s' : 'Connecting'}}</span><small>{{lastUpdated}}</small></div>
+        <div class="status"><span class="status-dot" [class.status-error]="!!errorMessage || !overview"></span><span>{{errorMessage ? 'Refresh failed' : overview ? 'Auto refresh · 30s' : 'Connecting'}}</span><small>Received: {{lastDashboardReceived ?? '—'}}</small><small>Latest metric: {{lastUpdated}}</small></div>
         <button type="button" class="refresh-button" (click)="refresh()" aria-label="Refresh dashboard" title="Refresh live dashboard"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M20 7v5h-5M4 17v-5h5"/><path d="M6 7a7 7 0 0 1 12-1l2 6M4 12l2 6a7 7 0 0 0 12-1"/></svg><span>Refresh</span></button>
       </div>
     </header>
     <div class="notice demo" *ngIf="overview?.dataMode === 'DEMO'">DEMO DATA — all values are illustrative, not real monitoring results.</div>
     <div class="notice error" *ngIf="errorMessage">{{errorMessage}}</div>
     <div class="notice" *ngIf="loading">Loading dashboard data…</div>
-    <app-global-overview *ngIf="globalView" [overview]="overview" [overviewError]="errorMessage" [services]="globalServices" [serviceStart]="windowStart" [serviceEnd]="windowEnd" [serviceLoading]="windowLoading" [serviceError]="windowError" (platformSelected)="selectPlatform($event)" (serviceSelected)="openGlobalService($event)"></app-global-overview>
+    <app-global-overview *ngIf="globalView" [overview]="overview" [overviewError]="errorMessage" [serverClockOffsetMs]="serverClockOffsetMs" [services]="globalServices" [serviceStart]="windowStart" [serviceEnd]="windowEnd" [serviceLoading]="windowLoading" [serviceError]="windowError" (platformSelected)="selectPlatform($event)" (serviceSelected)="openGlobalService($event)"></app-global-overview>
     <section *ngIf="!globalView && selectedPlatform === 'BACKEND'" class="service-panel">
       <div class="service-summary">
         <div><small>Services in selected window</small><strong>{{serviceSummaryAvailable ? serviceRows.length : '—'}}</strong></div>
@@ -84,7 +84,7 @@
         </svg>
       </section>
     </section>
-    <app-application-analytics *ngIf="!globalView && selectedPlatform !== 'BACKEND'" [selectedPlatform]="selectedPlatform" [selectedMetrics]="selectedMetrics" [sourceOutcomes]="overview?.sourceOutcomes ?? []" [loading]="loading"></app-application-analytics>
+    <app-application-analytics *ngIf="!globalView && selectedPlatform !== 'BACKEND'" [selectedPlatform]="selectedPlatform" [selectedMetrics]="selectedMetrics" [sourceOutcomes]="overview?.sourceOutcomes ?? []" [collectionSchedules]="overview?.collectionSchedules ?? []" [serverClockOffsetMs]="serverClockOffsetMs" [overviewError]="errorMessage" [loading]="loading"></app-application-analytics>
     <section class="cards" *ngIf="!globalView && selectedPlatform === 'BACKEND'">
       <article class="metric-card" *ngFor="let metric of backendOtherMetrics">
         <div class="source">{{metric.sourceSystem}} · {{metric.serviceName}}</div>
