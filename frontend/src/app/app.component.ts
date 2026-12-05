@@ -250,7 +250,7 @@ export class AppComponent implements OnInit, OnDestroy {
   ngOnInit(): void {
     this.restoreThresholds();
     this.refresh();
-    this.stream = this.dashboard.observeChanges(() => this.queueRefresh());
+    // Poll every 30 seconds instead of querying the database for every collector notification.
     document.addEventListener('visibilitychange',this.onVisibility);
     window.addEventListener('online',this.onOnline);
     // Re-fetch occasionally even if a proxy disconnects or drops server-sent events.
@@ -289,8 +289,8 @@ export class AppComponent implements OnInit, OnDestroy {
   }
 
   refresh(): void {
+    if (this.overviewSubscription && !this.overviewSubscription.closed) return;
     this.refreshWindow();
-    if (this.overviewSubscription && !this.overviewSubscription.closed) {this.refreshQueued=true;return;}
     this.overviewSubscription = this.dashboard.loadOverview().subscribe({
       next: data => {
         const received=Date.now(),server=Date.parse(data.generatedAtUtc);
