@@ -5,7 +5,7 @@ import { Subscription } from 'rxjs';
 import { DashboardService } from '../dashboard.service';
 import { EventExplorerComponent } from '../event-explorer/event-explorer.component';
 import { DEFAULT_THRESHOLDS, evaluateInsights, Finding, InsightResult, InsightThresholds, validThresholds } from './reliability-insights';
-import { MetricObservation, Platform, SourceOutcome, ApplicationRange, CollectionSchedule } from '../metric.model';
+import { MetricObservation, Platform, SourceOutcome, ApplicationRange, CollectionSchedule, Ga4QuotaSnapshot } from '../metric.model';
 
 interface MetricDefinition {
   key: string;
@@ -328,6 +328,7 @@ export class ApplicationAnalyticsComponent implements OnChanges, OnDestroy {
   @Input() loading = false;
   @Input() sourceOutcomes: SourceOutcome[] = [];
   @Input() collectionSchedules: CollectionSchedule[] = [];
+  @Input() ga4Quota?: Ga4QuotaSnapshot;
   @Input() serverClockOffsetMs=0;
   @Input() overviewError='';
   schedule(source:string):CollectionSchedule|undefined{return this.collectionSchedules.find(s=>s.sourceSystem===source);}
