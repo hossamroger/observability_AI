@@ -6,6 +6,7 @@ import { DashboardService } from '../dashboard.service';
 import { analyticsErrorMessage } from '../analytics-error';
 import { ExplorerReport, Platform, ServiceLifecycleReport, ServiceLifecycleRequest, ServiceLifecycleRow } from '../metric.model';
 import { ServiceAlias } from './service-catalog';
+import { CORRELATION_KEYS, RESULT_KEYS, FILTER_KEYS, EventKeys, LifecyclePair, discoverEvents, discoverPairs, evaluatePair, compatible, isServiceKey } from './lifecycle-discovery';
 
 @Component({
   selector:'app-service-lifecycle',standalone:true,imports:[CommonModule,FormsModule],
@@ -22,33 +23,76 @@ export class ServiceLifecycleComponent implements OnChanges,OnDestroy {
   report?:ServiceLifecycleReport;
   private subscription?:Subscription;
   private readonly pageSize=20;
-  readonly correlationKeys=['application_id','application_number','transaction_id','request_id'];
-  readonly resultKeys=['action_result','application_status','transaction_status','status','result'];
-  readonly filterKeys=['action_type','application_step','event_type','step_name'];
+  readonly correlationKeys=CORRELATION_KEYS;
+  readonly resultKeys=RESULT_KEYS;
+  readonly filterKeys=FILTER_KEYS;
+  eventDefinitions:EventKeys[]=[];
+  compatiblePairs:LifecyclePair[]=[];
+  compatibleOnly=true;
+  selectedPair='';
+  private eventIndex=new Map<string,EventKeys>();
   constructor(private readonly dashboard:DashboardService){}
   ngOnChanges(changes:SimpleChanges):void{
     if(changes['platform']||changes['discovery']){
+      this.eventDefinitions=discoverEvents(this.discovery?.rows??[],this.platform);
+      this.eventIndex=new Map(this.eventDefinitions.map(e=>[e.name,e]));
+      this.compatiblePairs=discoverPairs(this.eventDefinitions);
+      this.selectedPair='';
       this.subscription?.unsubscribe();this.loading=false;this.error='';this.report=undefined;this.confirmed=false;
       this.startEvent='';this.outcomeEvent='';this.serviceKey='';this.correlationKey='';this.resultKey='';
       this.successValue='';this.failureValue='';this.filterKey='';this.filterValue='';this.search='';this.page=0;
     }
   }
   ngOnDestroy():void{this.subscription?.unsubscribe();}
-  private keys(event:string):string[]{
-    return (this.discovery?.rows??[]).filter(r=>r.platform===this.platform&&r.kind==='PARAMETER'&&r.label==='v_'+event&&r.detail.startsWith('v_')).map(r=>r.detail.slice(2));
+  get startDefinition():EventKeys|undefined{return this.eventIndex.get(this.startEvent);}
+  get outcomeDefinition():EventKeys|undefined{return this.eventIndex.get(this.outcomeEvent);}
+  get pair():LifecyclePair{return evaluatePair(this.startDefinition,this.outcomeDefinition);}
+  get events():string[]{return this.eventDefinitions.map(e=>e.name);}
+  get startOptions():string[]{
+    return this.compatibleOnly?[...new Set(this.compatiblePairs.map(p=>p.start))]:this.events;
   }
-  get events():string[]{
-    return [...new Set((this.discovery?.rows??[]).filter(r=>r.platform===this.platform&&r.kind==='EVENT'&&/^v_[A-Za-z_][A-Za-z0-9_]{0,63}$/.test(r.label)).map(r=>r.label.slice(2)))].sort();
+  get outcomeOptions():string[]{
+    return this.compatibleOnly?[...new Set(this.compatiblePairs.filter(p=>p.start===this.startEvent).map(p=>p.outcome))]:this.events.filter(e=>e!==this.startEvent);
   }
-  get commonKeys():string[]{const end=new Set(this.keys(this.outcomeEvent));return [...new Set(this.keys(this.startEvent).filter(k=>end.has(k)))].sort();}
-  get serviceOptions():string[]{return this.commonKeys.filter(k=>/^(service|workflow|process|bpmn|application)[A-Za-z0-9_]{0,55}$/i.test(k)&&!this.correlationKeys.includes(k)&&!this.resultKeys.includes(k));}
-  get correlationOptions():string[]{return this.commonKeys.filter(k=>this.correlationKeys.includes(k));}
-  get resultOptions():string[]{return this.resultKeys.filter(k=>this.keys(this.outcomeEvent).includes(k));}
-  get filterOptions():string[]{return this.filterKeys.filter(k=>this.keys(this.outcomeEvent).includes(k));}
-  resetDefinition():void{
-    this.invalidate();
-    this.serviceKey='';this.correlationKey='';this.resultKey='';this.filterKey='';this.filterValue='';
-    this.successValue='';this.failureValue='';
+  get suggestedPairs():LifecyclePair[]{return this.compatiblePairs.slice(0,50);}
+  get serviceOptions():string[]{return this.pair.serviceKeys;}
+  get correlationOptions():string[]{return this.pair.correlationKeys;}
+  get resultOptions():string[]{return this.pair.resultKeys;}
+  get filterOptions():string[]{return FILTER_KEYS.filter(k=>this.outcomeDefinition?.parameters.some(p=>p.key===k));}
+  get pairCompatible():boolean{return compatible(this.pair);}
+  choosePair(value:string):void{
+    if(this.loading)return;
+    const selected=this.compatiblePairs.find(p=>p.start+'|'+p.outcome===value);
+    if(!selected)return;
+    this.startEvent=selected.start;this.outcomeEvent=selected.outcome;
+    this.resetDefinition();
+    this.selectedPair=value;
+  }
+  chooseStart(value:string):void{
+    this.startEvent=value;
+    if(!this.outcomeOptions.includes(this.outcomeEvent))this.outcomeEvent='';
+    this.resetDefinition();
+  }
+  chooseOutcome(value:string):void{this.outcomeEvent=value;this.resetDefinition();}
+  changeCompatibility(value:boolean):void{
+    this.compatibleOnly=value;
+    if(!this.startOptions.includes(this.startEvent))this.startEvent='';
+    if(!this.outcomeOptions.includes(this.outcomeEvent))this.outcomeEvent='';
+    this.resetDefinition();
+  }
+  private resetDefinition():void{
+    this.invalidate();this.selectedPair='';
+    this.serviceKey=this.serviceOptions.length===1?this.serviceOptions[0]:'';
+    this.correlationKey=this.correlationOptions.length===1?this.correlationOptions[0]:'';
+    this.resultKey=this.resultOptions.length===1?this.resultOptions[0]:'';
+    this.filterKey='';this.filterValue='';this.successValue='';this.failureValue='';
+  }
+  parameterNames(event:EventKeys|undefined,keys:string[]):string{
+    return (event?.parameters??[]).filter(p=>keys.includes(p.key)).map(p=>p.key+' ('+p.events.toLocaleString()+')').join(', ')||'None observed';
+  }
+  serviceNames(event:EventKeys|undefined):string{
+    const keys=(event?.parameters??[]).map(p=>p.key).filter(isServiceKey);
+    return this.parameterNames(event,keys);
   }
   invalidate():void{this.confirmed=false;this.report=undefined;this.error='';this.page=0;}
   changeFilter():void{this.filterValue='';this.invalidate();}
