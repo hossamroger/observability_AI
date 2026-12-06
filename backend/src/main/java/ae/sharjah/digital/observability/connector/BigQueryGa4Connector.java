@@ -289,6 +289,20 @@ public class BigQueryGa4Connector implements MonitoringConnector {
         }catch(Exception failure){throw new IllegalStateException("BigQuery service usage failed",failure);}
     }
 
+    public synchronized List<java.util.Map<String,Object>> collectServiceLifecycle(Instant start,Instant end,
+            ae.sharjah.digital.observability.domain.ServiceLifecycleDefinition lifecycle) {
+        try{
+            validate();
+            if(!start.isBefore(end)||end.isAfter(latestAvailableEnd())||java.time.Duration.between(start,end).compareTo(java.time.Duration.ofDays(7))>0)
+                throw new IllegalArgumentException("Invalid lifecycle window");
+            JsonNode root=executeQuery(start,end,-5,null,null,lifecycle);
+            List<java.util.Map<String,Object>> rows=ServiceLifecycleResultParser.parse(root.path("rows"),lifecycle.allowsNumericId(),lifecycle.followupMinutes);
+            LOG.info("event=bigquery_service_lifecycle platform={} rows={} followup_minutes={} window_start={} window_end={}",
+                    lifecycle.platform,rows.size(),lifecycle.followupMinutes,start,end);
+            return rows;
+        }catch(Exception failure){throw new IllegalStateException("BigQuery service lifecycle failed",failure);}
+    }
+
     private JsonNode executeQuery(Instant start, Instant end, int bucketSeconds) throws Exception {
         return executeQuery(start,end,bucketSeconds,null);
     }
@@ -301,7 +315,14 @@ public class BigQueryGa4Connector implements MonitoringConnector {
     private JsonNode executeQuery(Instant start, Instant end, int bucketSeconds,
             ae.sharjah.digital.observability.domain.JourneyDefinition definition,
             ae.sharjah.digital.observability.domain.ServiceUsageDefinition usage) throws Exception {
-        String reportKind=usage!=null?"SERVICE_USAGE":definition!=null?"JOURNEY":bucketSeconds==-3?"SCREEN_FLOW":bucketSeconds==-1?"EXPLORER":bucketSeconds>0?"HISTORY":"AGGREGATE";
+        return executeQuery(start,end,bucketSeconds,definition,usage,null);
+    }
+
+    private JsonNode executeQuery(Instant start, Instant end, int bucketSeconds,
+            ae.sharjah.digital.observability.domain.JourneyDefinition definition,
+            ae.sharjah.digital.observability.domain.ServiceUsageDefinition usage,
+            ae.sharjah.digital.observability.domain.ServiceLifecycleDefinition lifecycle) throws Exception {
+        String reportKind=lifecycle!=null?"SERVICE_LIFECYCLE":usage!=null?"SERVICE_USAGE":definition!=null?"JOURNEY":bucketSeconds==-3?"SCREEN_FLOW":bucketSeconds==-1?"EXPLORER":bucketSeconds>0?"HISTORY":"AGGREGATE";
         BigQueryReadRetry reads=new BigQueryReadRetry(http);
         long started=System.nanoTime();
         String phase="AUTHENTICATION";
@@ -316,7 +337,7 @@ public class BigQueryGa4Connector implements MonitoringConnector {
             tableCount=tables.size();
             phase="QUERY_BUILD";
             ObjectNode request = json.createObjectNode();
-            request.put("query", usage != null ? BigQueryServiceUsageSql.sql(tables) : definition != null ? journeySql(tables,definition) : bucketSeconds == -3 ? screenFlowSql(tables) : bucketSeconds == -1 ? explorerSql(tables) : bucketSeconds == 0 ? sql(tables) : historySql(tables));
+            request.put("query", lifecycle != null ? BigQueryServiceLifecycleSql.sql(tables) : usage != null ? BigQueryServiceUsageSql.sql(tables) : definition != null ? journeySql(tables,definition) : bucketSeconds == -3 ? screenFlowSql(tables) : bucketSeconds == -1 ? explorerSql(tables) : bucketSeconds == 0 ? sql(tables) : historySql(tables));
             request.put("useLegacySql", false);
             request.put("location", location);
             request.put("maximumBytesBilled", Long.toString(maximumBytes));
@@ -342,6 +363,15 @@ public class BigQueryGa4Connector implements MonitoringConnector {
                 .add(param("service_platform","STRING",usage.platform)).add(param("service_event","STRING",usage.event))
                 .add(param("service_key","STRING",usage.key))
                 .add(param("allow_numeric_id","BOOL",Boolean.toString(usage.allowsNumericId())));
+            if(lifecycle!=null)request.withArray("queryParameters")
+                .add(param("service_platform","STRING",lifecycle.platform))
+                .add(param("start_event","STRING",lifecycle.startEvent)).add(param("outcome_event","STRING",lifecycle.outcomeEvent))
+                .add(param("service_key","STRING",lifecycle.serviceKey)).add(param("correlation_key","STRING",lifecycle.correlationKey))
+                .add(param("result_key","STRING",lifecycle.resultKey)).add(param("success_value","STRING",lifecycle.successValue))
+                .add(param("failure_value","STRING",lifecycle.failureValue)).add(param("filter_key","STRING",lifecycle.filterKey))
+                .add(param("filter_value","STRING",lifecycle.filterValue))
+                .add(param("allow_numeric_id","BOOL",Boolean.toString(lifecycle.allowsNumericId())))
+                .add(param("followup_us","INT64",Long.toString(lifecycle.followupMinutes*60000000L)));
             phase="QUERY_SUBMISSION";
             String response = http.postForObject("https://bigquery.googleapis.com/bigquery/v2/projects/" + project + "/queries",
                     new HttpEntity<>(request, headers), String.class);
