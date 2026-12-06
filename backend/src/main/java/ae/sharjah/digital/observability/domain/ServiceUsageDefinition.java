@@ -8,5 +8,6 @@ public final class ServiceUsageDefinition {
             throw new IllegalArgumentException("Invalid service usage definition");
         this.platform=platform;this.event=event;this.key=key;
     }
+    public boolean allowsNumericId(){return "service_id".equalsIgnoreCase(key)||"serviceid".equalsIgnoreCase(key);}
     public String cacheKey(){return platform+"|"+event+"|"+key;}
 }

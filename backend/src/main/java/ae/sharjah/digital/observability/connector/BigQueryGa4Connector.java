@@ -283,7 +283,7 @@ public class BigQueryGa4Connector implements MonitoringConnector {
             if(!start.isBefore(end)||end.isAfter(latestAvailableEnd())||java.time.Duration.between(start,end).compareTo(java.time.Duration.ofDays(7))>0)
                 throw new IllegalArgumentException("Invalid service usage window");
             JsonNode root=executeQuery(start,end,-4,null,definition);
-            List<java.util.Map<String,Object>> rows=ServiceUsageResultParser.parse(root.path("rows"));
+            List<java.util.Map<String,Object>> rows=ServiceUsageResultParser.parse(root.path("rows"),definition.allowsNumericId());
             LOG.info("event=bigquery_service_usage platform={} rows={} window_start={} window_end={}",definition.platform,rows.size(),start,end);
             return rows;
         }catch(Exception failure){throw new IllegalStateException("BigQuery service usage failed",failure);}
@@ -340,7 +340,8 @@ public class BigQueryGa4Connector implements MonitoringConnector {
             }
             if(usage!=null)request.withArray("queryParameters")
                 .add(param("service_platform","STRING",usage.platform)).add(param("service_event","STRING",usage.event))
-                .add(param("service_key","STRING",usage.key));
+                .add(param("service_key","STRING",usage.key))
+                .add(param("allow_numeric_id","BOOL",Boolean.toString(usage.allowsNumericId())));
             phase="QUERY_SUBMISSION";
             String response = http.postForObject("https://bigquery.googleapis.com/bigquery/v2/projects/" + project + "/queries",
                     new HttpEntity<>(request, headers), String.class);
