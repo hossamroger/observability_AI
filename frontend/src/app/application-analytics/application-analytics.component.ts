@@ -104,7 +104,7 @@ export class ApplicationAnalyticsComponent implements OnChanges, OnDestroy {
     const sections = [{key:'overview',label:'Overview'}];
     if (this.isMobile) sections.push({key:'performance',label:'Performance'},{key:'versions',label:'App versions'});
     if (this.isMobile) sections.push({key:'screens',label:'Screens'});
-    sections.push({key:'journeys',label:'Journeys'},{key:'events',label:'Events'},{key:'trends',label:'Trends'},{key:'diagnostics',label:'Data quality'});
+    sections.push({key:'services',label:'Services'},{key:'journeys',label:'Journeys'},{key:'events',label:'Events'},{key:'trends',label:'Trends'},{key:'diagnostics',label:'Data quality'});
     return sections;
   }
 

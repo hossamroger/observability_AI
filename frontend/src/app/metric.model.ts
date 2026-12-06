@@ -125,3 +125,27 @@ export interface ScreenFlowReport {
   generatedAtUtc: string;
   rows: ScreenFlowRow[];
 }
+
+export interface ServiceUsageRequest {
+  platform: Platform;
+  event: string;
+  key: string;
+  from: string;
+  to: string;
+}
+export interface ServiceUsageRow {
+  kind: 'TOTAL'|'QUALITY'|'SERVICE';
+  label: string;
+  events: number;
+  sessions: number;
+  users: number;
+}
+export interface ServiceUsageReport {
+  platform: Platform;
+  event: string;
+  key: string;
+  windowStartUtc: string;
+  windowEndUtc: string;
+  generatedAtUtc: string;
+  rows: ServiceUsageRow[];
+}
