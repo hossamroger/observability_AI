@@ -1,5 +1,5 @@
 import { CommonModule } from '@angular/common';
-import { Component, Input, OnChanges, OnDestroy } from '@angular/core';
+import { Component, Input, OnInit, OnChanges, OnDestroy } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Subscription } from 'rxjs';
 import { DashboardService } from '../dashboard.service';
@@ -8,13 +8,14 @@ import { ExplorerReport, Platform, ServiceUsageReport, ServiceUsageRow } from '.
 
 import { aliasIndex, CATALOG_TEMPLATE, findAlias, parseCatalog, ServiceAlias } from './service-catalog';
 import { ServiceComparisonComponent } from './service-comparison.component';
+import { CatalogSnapshot, ServiceCatalogApi } from './service-catalog.api';
 
 type SortKey='label'|'events'|'sessions'|'users';
 @Component({
   selector:'app-service-usage',standalone:true,imports:[CommonModule,FormsModule,ServiceComparisonComponent],
   templateUrl:'./service-usage.component.html',styleUrls:['../event-explorer/event-explorer.component.css','./service-usage.component.css']
 })
-export class ServiceUsageComponent implements OnChanges,OnDestroy {
+export class ServiceUsageComponent implements OnInit,OnChanges,OnDestroy {
   @Input() platform:Platform='WEB';
   @Input() discovery!:ExplorerReport;
   event='';
@@ -34,37 +35,79 @@ export class ServiceUsageComponent implements OnChanges,OnDestroy {
   catalogError='';
   catalogNotice='';
   catalogLoading=false;
+  catalogRevision?:number;
+  catalogUpdatedAt?:string|null;
+  catalogWritable=false;
+  legacyAvailable=false;
+  private catalogSubscription?:Subscription;
   private destroyed=false;
-  constructor(private readonly dashboard:DashboardService){
-    try{
-      const saved=localStorage.getItem(this.catalogStorageKey);
-      if(saved)this.setCatalog(parseCatalog(saved));
-    }catch{this.catalogError='Saved catalog could not be read. Import a verified CSV again.';}
+  constructor(private readonly dashboard:DashboardService,private readonly catalogApi:ServiceCatalogApi){}
+  ngOnInit():void{
+    try{this.legacyAvailable=!!localStorage.getItem(this.catalogStorageKey);}catch{/* storage unavailable */}
+    this.reloadCatalog();
   }
-  private setCatalog(rows:ServiceAlias[]):void{
-    this.catalog=rows;this.index=aliasIndex(rows);this.page=0;
+  private applyCatalog(snapshot:CatalogSnapshot):void{
+    this.catalog=snapshot.aliases;this.index=aliasIndex(snapshot.aliases);this.page=0;
+    this.catalogRevision=snapshot.revision;this.catalogUpdatedAt=snapshot.updatedAtUtc;
+    this.catalogWritable=snapshot.writable;
   }
+  reloadCatalog():void{
+    if(this.catalogLoading)return;
+    this.catalogLoading=true;this.catalogError='';this.catalogNotice='';
+    this.catalogSubscription=this.catalogApi.read().subscribe({
+      next:snapshot=>{this.applyCatalog(snapshot);this.catalogLoading=false;},
+      error:()=>{
+        this.catalogLoading=false;this.catalogWritable=false;
+        this.catalogError='Central catalog unavailable. Reload before importing. Previously loaded mappings, if any, are not confirmed current.';
+      }
+    });
+  }
+  get canImport():boolean{return this.catalogWritable&&this.catalogRevision!==undefined&&!this.catalogLoading;}
   async importCatalog(event:Event):Promise<void>{
     const input=event.target as HTMLInputElement,file=input.files?.[0];
     input.value='';
-    if(!file||this.catalogLoading)return;
+    if(!file||!this.canImport)return;
     this.catalogError='';this.catalogNotice='';this.catalogLoading=true;
     try{
       if(file.size>2000000)throw new Error('CSV exceeds the 2 MB file limit.');
       const csv=await file.text();
       if(this.destroyed)return;
       const rows=parseCatalog(csv);
-      this.setCatalog(rows);
-      try{localStorage.setItem(this.catalogStorageKey,csv);this.catalogNotice='Catalog imported and saved in this browser.';}
-      catch{this.catalogNotice='Catalog imported for this view only; browser storage is unavailable.';}
+      this.catalogLoading=false;
+      this.saveCatalog(rows);
     }catch(error){
-      if(!this.destroyed)this.catalogError=error instanceof Error?error.message:'Catalog import failed.';
-    }finally{this.catalogLoading=false;}
+      if(!this.destroyed){
+        this.catalogLoading=false;
+        this.catalogError=error instanceof Error?error.message:'Catalog import failed.';
+      }
+    }
   }
-  clearCatalog():void{
-    this.catalogError='';this.catalogNotice='';
-    try{localStorage.removeItem(this.catalogStorageKey);this.setCatalog([]);this.catalogNotice='Catalog removed.';}
-    catch{this.catalogError='Could not remove saved catalog from browser storage.';}
+  migrateLegacy():void{
+    if(!this.canImport||this.catalogRevision!==0)return;
+    try{
+      const saved=localStorage.getItem(this.catalogStorageKey);
+      if(!saved)throw new Error('No saved browser catalog found.');
+      this.saveCatalog(parseCatalog(saved));
+    }catch(error){this.catalogError=error instanceof Error?error.message:'Could not read browser catalog.';}
+  }
+  private saveCatalog(rows:ServiceAlias[]):void{
+    if(!this.canImport||this.catalogRevision===undefined)return;
+    if(!window.confirm('Save '+rows.length+' mappings to the shared database? This replaces the current central catalog for all users.'))return;
+    this.catalogLoading=true;this.catalogError='';this.catalogNotice='';
+    this.catalogSubscription=this.catalogApi.replace(this.catalogRevision,rows).subscribe({
+      next:snapshot=>{
+        this.applyCatalog(snapshot);this.catalogLoading=false;
+        this.catalogNotice='Catalog saved centrally. All users can load this revision.';
+      },
+      error:err=>{
+        this.catalogLoading=false;
+        this.catalogWritable=false;
+        this.catalogError=err.status===409?'Another user updated the catalog. Reload and review before replacing it.'
+          :err.status===403?'Catalog editing is not authorized for this session.'
+          :err.status===400?'The server rejected the catalog. Check identifier formats and duplicates.'
+          :'Save could not be confirmed. Reload the catalog before trying again.';
+      }
+    });
   }
   downloadTemplate():void{
     const url=URL.createObjectURL(new Blob([CATALOG_TEMPLATE],{type:'text/csv;charset=utf-8'}));
@@ -76,7 +119,7 @@ export class ServiceUsageComponent implements OnChanges,OnDestroy {
   get unmappedIds():number{return this.serviceRows.filter(r=>!this.alias(r)).length;}
 
   ngOnChanges():void{this.cancel();this.event='';this.key='';this.search='';this.page=0;}
-  ngOnDestroy():void{this.destroyed=true;this.subscription?.unsubscribe();}
+  ngOnDestroy():void{this.destroyed=true;this.subscription?.unsubscribe();this.catalogSubscription?.unsubscribe();}
   private cancel():void{this.subscription?.unsubscribe();this.report=undefined;this.loading=false;this.error='';this.page=0;}
   private get candidates(){
     return (this.discovery?.rows??[]).filter(r=>r.platform===this.platform&&r.kind==='PARAMETER'

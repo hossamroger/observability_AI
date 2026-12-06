@@ -1,14 +1,18 @@
 <section class="usage">
   <header><h3>Service usage analytics</h3><small>BigQuery · selected event and service identifier</small></header>
   <p class="note">Choose a business event and its service identifier from the discovered keys. Supported identifiers are service codes (for example, XX-001) and, for service_id / serviceId only, numeric IDs of up to 12 digits. Integer and matching digit-string values are grouped together. IDs are platform-specific. Imported catalog mappings are shown separately from format validation.</p>
-  <details class="catalog-panel" [open]="!catalog.length">
+  <details class="catalog-panel" [open]="!catalog.length || !!catalogError">
     <summary>Service catalog · {{catalog.length | number}} explicit identifier mappings</summary>
-    <p class="note">Import an authoritative CSV with one row per platform, event, parameter and identifier. The same canonical service code and name may be assigned to different platform aliases. Import replaces the previous catalog after validation. Data is stored locally in this browser, not sent to BigQuery or GitHub. Use only approved service metadata, never customer or transaction data.</p>
+    <p class="note">Shared database catalog. Import an authoritative CSV with one row per platform, event, parameter and identifier. The same canonical service code and name may be assigned to different platform aliases. An authorized import replaces the central catalog after validation. Use only approved service metadata, never customer or transaction data.</p>
+    <p class="note" *ngIf="catalogRevision!==undefined">Revision {{catalogRevision}} · {{catalogUpdatedAt ? (catalogUpdatedAt | date:'medium') : 'Not imported yet'}} · {{catalogWritable ? 'Editing allowed' : 'Read only / reload required'}}</p>
+    <p class="note" role="status" *ngIf="catalogLoading">Loading or saving central catalog…</p>
     <div class="controls">
+      <button type="button" (click)="reloadCatalog()" [disabled]="catalogLoading">Reload catalog</button>
       <button type="button" (click)="downloadTemplate()">Download CSV template</button>
-      <label>Import verified catalog <input type="file" accept=".csv,text/csv" (change)="importCatalog($event)" [disabled]="catalogLoading"></label>
-      <button type="button" (click)="clearCatalog()" [disabled]="!catalog.length||catalogLoading">Remove catalog</button>
+      <label>Import verified catalog <input type="file" accept=".csv,text/csv" (change)="importCatalog($event)" [disabled]="!canImport"></label>
+      <button type="button" *ngIf="legacyAvailable && catalogRevision===0" (click)="migrateLegacy()" [disabled]="!canImport">Migrate saved browser catalog</button>
     </div>
+    <p class="note" *ngIf="legacyAvailable && catalogRevision===0">Your previous browser catalog is available for one-time migration. It will not overwrite an existing central catalog automatically.</p>
     <p class="note">Headers: platform,event,parameter,identifier,service_code,service_name. Platform must be WEB, ANDROID or IOS. Keep identifiers as text to preserve leading zeros.</p>
     <p *ngIf="catalogNotice" class="note" role="status">{{catalogNotice}}</p>
     <p *ngIf="catalogError" class="error" role="alert">{{catalogError}}</p>
