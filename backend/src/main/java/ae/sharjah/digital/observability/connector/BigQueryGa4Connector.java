@@ -299,8 +299,8 @@ public class BigQueryGa4Connector implements MonitoringConnector {
             List<java.util.Map<String,Object>> rows=lifecycle.sessionJourney
                     ?ServiceSessionResultParser.parse(root.path("rows"),lifecycle.allowsNumericId(),lifecycle.followupMinutes)
                     :ServiceLifecycleResultParser.parse(root.path("rows"),lifecycle.allowsNumericId(),lifecycle.followupMinutes);
-            LOG.info("event=bigquery_service_lifecycle platform={} rows={} followup_minutes={} window_start={} window_end={}",
-                    lifecycle.platform,rows.size(),lifecycle.followupMinutes,start,end);
+            LOG.info("event={} platform={} rows={} followup_minutes={} window_start={} window_end={}",
+                    lifecycle.sessionJourney?"bigquery_service_session_journey":"bigquery_service_lifecycle",lifecycle.platform,rows.size(),lifecycle.followupMinutes,start,end);
             return rows;
         }catch(Exception failure){throw new IllegalStateException("BigQuery service lifecycle failed",failure);}
     }
