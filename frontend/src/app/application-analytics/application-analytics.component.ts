@@ -3,6 +3,7 @@ import { FormsModule } from '@angular/forms';
 import { Component, Input, OnChanges, OnDestroy, SimpleChanges } from '@angular/core';
 import { Subscription } from 'rxjs';
 import { DashboardService } from '../dashboard.service';
+import { analyticsErrorMessage } from '../analytics-error';
 import { EventExplorerComponent } from '../event-explorer/event-explorer.component';
 import { DEFAULT_THRESHOLDS, evaluateInsights, Finding, InsightResult, InsightThresholds, validThresholds } from './reliability-insights';
 import { MetricObservation, Platform, SourceOutcome, ApplicationRange, CollectionSchedule, Ga4QuotaSnapshot } from '../metric.model';
@@ -107,7 +108,7 @@ export class ApplicationAnalyticsComponent implements OnChanges, OnDestroy {
     return sections;
   }
 
-  selectSection(key: string): void { this.activeSection = key; }
+  selectSection(key: string): void { if(key!==this.activeSection&&this.historyLoading)this.resetHistory(); this.activeSection = key; }
 
   get filteredVersionRows(): {version:string;metrics:Record<string,number>}[] {
     const search = this.versionSearch.trim().toLowerCase();
@@ -205,10 +206,7 @@ export class ApplicationAnalyticsComponent implements OnChanges, OnDestroy {
       next: data => { this.rangeReport = data; this.rangeLoading = false; },
       error: err => {
         this.rangeLoading = false;
-        this.rangeError = err.status === 429 ? 'Reporting cooldown: wait at least one minute before trying again.'
-          : err.status === 400 ? 'Invalid range. Select 5 minutes to 7 days, ending before the source delay.'
-          : err.status === 503 ? 'On-demand analytics is disabled or BigQuery is unavailable.'
-          : 'BigQuery report failed. Check export availability, collection logs and the query byte limit.';
+        this.rangeError = analyticsErrorMessage(err);
       }
     });
   }
@@ -279,9 +277,7 @@ export class ApplicationAnalyticsComponent implements OnChanges, OnDestroy {
         },
         error: err => {
           this.historyLoading = false;
-          this.historyError = err.status === 429 ? 'Reporting cooldown: wait at least one minute and retry.'
-            : err.status === 503 ? 'On-demand BigQuery analytics is disabled or unavailable.'
-            : 'BigQuery history failed. Check export availability, query byte limit and backend logs.';
+          this.historyError = analyticsErrorMessage(err);
         }
       });
     } else {

@@ -2,6 +2,7 @@ import { CommonModule } from '@angular/common';
 import { Component, EventEmitter, Input, Output, OnChanges, OnDestroy } from '@angular/core';
 import { Subscription } from 'rxjs';
 import { DashboardService } from '../dashboard.service';
+import { analyticsErrorMessage } from '../analytics-error';
 import { ApplicationRange, DashboardOverview, MetricObservation, Platform } from '../metric.model';
 import { latestPlatformMetrics } from '../latest-platform-metrics';
 import { DEFAULT_THRESHOLDS, evaluateInsights, Finding, InsightResult, InsightThresholds, validThresholds } from '../application-analytics/reliability-insights';
@@ -158,7 +159,7 @@ export class GlobalOverviewComponent implements OnChanges,OnDestroy {
     this.trendError='';this.trendLoading=true;
     this.trendSubscription=this.dashboard.loadApplicationSourceHistory(this.trendPeriod).subscribe({
       next:report=>{this.trendReport=report;this.trendLoading=false;this.buildTrend();},
-      error:err=>{this.trendLoading=false;this.trendError=err.status===429?'Reporting cooldown: wait a minute and retry.':err.status===503?'On-demand history is disabled.':'History unavailable. Check export availability and query byte limit.';}
+      error:err=>{this.trendLoading=false;this.trendError=analyticsErrorMessage(err);}
     });
   }
   private buildTrend():void {

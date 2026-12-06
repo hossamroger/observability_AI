@@ -234,6 +234,7 @@ export class AppComponent implements OnInit, OnDestroy {
   private fallbackRefresh?: ReturnType<typeof setInterval>;
   lastDashboardReceived?: string;
   serverClockOffsetMs=0;
+  get reportWaitUntil():number|undefined{return this.dashboard.reportWaitUntil;}
   private readonly onVisibility=()=>{if(document.visibilityState==='visible')this.refresh();};
   private readonly onOnline=()=>this.refresh();
 
