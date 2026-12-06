@@ -19,6 +19,8 @@ spring:
       mode: always
       schema-locations: classpath:db/schema-h2.sql
 monitoring:
+  catalog:
+    local-write-enabled: true
   bigquery:
     on-demand-enabled: true
   collector:
