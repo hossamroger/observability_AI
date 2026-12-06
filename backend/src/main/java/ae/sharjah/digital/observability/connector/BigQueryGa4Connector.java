@@ -276,13 +276,32 @@ public class BigQueryGa4Connector implements MonitoringConnector {
         }catch(Exception failure){throw new IllegalStateException("BigQuery journey failed",failure);}
     }
 
+    public synchronized List<java.util.Map<String,Object>> collectServiceUsage(Instant start,Instant end,
+            ae.sharjah.digital.observability.domain.ServiceUsageDefinition definition) {
+        try {
+            validate();
+            if(!start.isBefore(end)||end.isAfter(latestAvailableEnd())||java.time.Duration.between(start,end).compareTo(java.time.Duration.ofDays(7))>0)
+                throw new IllegalArgumentException("Invalid service usage window");
+            JsonNode root=executeQuery(start,end,-4,null,definition);
+            List<java.util.Map<String,Object>> rows=ServiceUsageResultParser.parse(root.path("rows"));
+            LOG.info("event=bigquery_service_usage platform={} rows={} window_start={} window_end={}",definition.platform,rows.size(),start,end);
+            return rows;
+        }catch(Exception failure){throw new IllegalStateException("BigQuery service usage failed",failure);}
+    }
+
     private JsonNode executeQuery(Instant start, Instant end, int bucketSeconds) throws Exception {
         return executeQuery(start,end,bucketSeconds,null);
     }
 
     private JsonNode executeQuery(Instant start, Instant end, int bucketSeconds,
             ae.sharjah.digital.observability.domain.JourneyDefinition definition) throws Exception {
-        String reportKind=definition!=null?"JOURNEY":bucketSeconds==-3?"SCREEN_FLOW":bucketSeconds==-1?"EXPLORER":bucketSeconds>0?"HISTORY":"AGGREGATE";
+        return executeQuery(start,end,bucketSeconds,definition,null);
+    }
+
+    private JsonNode executeQuery(Instant start, Instant end, int bucketSeconds,
+            ae.sharjah.digital.observability.domain.JourneyDefinition definition,
+            ae.sharjah.digital.observability.domain.ServiceUsageDefinition usage) throws Exception {
+        String reportKind=usage!=null?"SERVICE_USAGE":definition!=null?"JOURNEY":bucketSeconds==-3?"SCREEN_FLOW":bucketSeconds==-1?"EXPLORER":bucketSeconds>0?"HISTORY":"AGGREGATE";
         BigQueryReadRetry reads=new BigQueryReadRetry(http);
         long started=System.nanoTime();
         String phase="AUTHENTICATION";
@@ -297,7 +316,7 @@ public class BigQueryGa4Connector implements MonitoringConnector {
             tableCount=tables.size();
             phase="QUERY_BUILD";
             ObjectNode request = json.createObjectNode();
-            request.put("query", definition != null ? journeySql(tables,definition) : bucketSeconds == -3 ? screenFlowSql(tables) : bucketSeconds == -1 ? explorerSql(tables) : bucketSeconds == 0 ? sql(tables) : historySql(tables));
+            request.put("query", usage != null ? BigQueryServiceUsageSql.sql(tables) : definition != null ? journeySql(tables,definition) : bucketSeconds == -3 ? screenFlowSql(tables) : bucketSeconds == -1 ? explorerSql(tables) : bucketSeconds == 0 ? sql(tables) : historySql(tables));
             request.put("useLegacySql", false);
             request.put("location", location);
             request.put("maximumBytesBilled", Long.toString(maximumBytes));
@@ -319,6 +338,9 @@ public class BigQueryGa4Connector implements MonitoringConnector {
                     request.withArray("queryParameters").add(param("kind"+i,"STRING",stage[0])).add(param("label"+i,"STRING",stage[1]));
                 }
             }
+            if(usage!=null)request.withArray("queryParameters")
+                .add(param("service_platform","STRING",usage.platform)).add(param("service_event","STRING",usage.event))
+                .add(param("service_key","STRING",usage.key));
             phase="QUERY_SUBMISSION";
             String response = http.postForObject("https://bigquery.googleapis.com/bigquery/v2/projects/" + project + "/queries",
                     new HttpEntity<>(request, headers), String.class);
