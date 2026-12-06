@@ -175,3 +175,12 @@ export interface ServiceSessionReport {
   platform:Platform;startEvent:string;outcomeEvent:string;serviceKey:string;followupMinutes:number;correlation:'SESSION';
   windowStartUtc:string;windowEndUtc:string;generatedAtUtc:string;rows:ServiceSessionRow[];
 }
+
+export interface ServiceUsageHistoryRequest extends ServiceUsageRequest {identifier:string;}
+export interface ServiceUsageHistoryPoint {
+  startUtc:string;endUtc:string;totalEvents:number;matchedEvents:number;events:number;sessions:number;users:number;
+}
+export interface ServiceUsageHistoryReport {
+  platform:Platform;event:string;key:string;identifier:string;bucketSeconds:number;
+  windowStartUtc:string;windowEndUtc:string;generatedAtUtc:string;rows:ServiceUsageHistoryPoint[];
+}
