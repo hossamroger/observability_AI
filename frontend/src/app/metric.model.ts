@@ -149,3 +149,17 @@ export interface ServiceUsageReport {
   generatedAtUtc: string;
   rows: ServiceUsageRow[];
 }
+
+export interface ServiceLifecycleRequest {
+  from:string;to:string;platform:Platform;startEvent:string;outcomeEvent:string;serviceKey:string;
+  correlationKey:string;resultKey:string;successValue:string;failureValue:string;
+  filterKey:string;filterValue:string;followupMinutes:number;confirmed:boolean;
+}
+export interface ServiceLifecycleRow {
+  kind:'SERVICE'|'QUALITY';label:string;transactions:number;events:number;successes:number;failures:number;
+  noOutcome:number;unknownOutcome:number;observing:number;samples:number;averageMs:number|null;p95Ms:number|null;
+}
+export interface ServiceLifecycleReport {
+  platform:Platform;startEvent:string;outcomeEvent:string;serviceKey:string;followupMinutes:number;
+  windowStartUtc:string;windowEndUtc:string;generatedAtUtc:string;rows:ServiceLifecycleRow[];
+}
