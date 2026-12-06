@@ -32,6 +32,7 @@
     <div class="notice demo" *ngIf="overview?.dataMode === 'DEMO'">DEMO DATA — all values are illustrative, not real monitoring results.</div>
     <div class="notice error" *ngIf="errorMessage">{{errorMessage}}</div>
     <div class="notice" *ngIf="loading">Loading dashboard data…</div>
+    <p class="service-note" role="status" aria-live="polite" *ngIf="reportWaitUntil as until">BigQuery report queued · next attempt after {{until | date:'HH:mm:ss'}}. The shared reporting limit remains active; no query has been submitted by this queued attempt.</p>
     <app-global-overview *ngIf="globalView" [overview]="overview" [overviewError]="errorMessage" [serverClockOffsetMs]="serverClockOffsetMs" [services]="globalServices" [serviceStart]="windowStart" [serviceEnd]="windowEnd" [serviceLoading]="windowLoading" [serviceError]="windowError" (platformSelected)="selectPlatform($event)" (serviceSelected)="openGlobalService($event)"></app-global-overview>
     <section *ngIf="!globalView && selectedPlatform === 'BACKEND'" class="service-panel">
       <div class="service-summary">
