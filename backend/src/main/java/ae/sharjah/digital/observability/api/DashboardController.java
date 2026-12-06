@@ -128,6 +128,18 @@ public class DashboardController {
         public String platform,event,key,from,to;
     }
 
+    @org.springframework.web.bind.annotation.PostMapping("/application-service-lifecycle")
+    public Map<String,Object> applicationServiceLifecycle(@org.springframework.web.bind.annotation.RequestBody ServiceLifecycleRequest request) {
+        if(request==null||!request.confirmed)throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.BAD_REQUEST);
+        return applicationRanges.serviceLifecycle(request.from,request.to,request.platform,request.startEvent,request.outcomeEvent,request.serviceKey,
+                request.correlationKey,request.resultKey,request.successValue,request.failureValue,request.filterKey,request.filterValue,request.followupMinutes);
+    }
+    public static final class ServiceLifecycleRequest {
+        public String from,to,platform,startEvent,outcomeEvent,serviceKey,correlationKey,resultKey,successValue,failureValue,filterKey,filterValue;
+        public int followupMinutes;
+        public boolean confirmed;
+    }
+
     @org.springframework.web.bind.annotation.PostMapping("/application-journey")
     public Map<String,Object> applicationJourney(
             @org.springframework.web.bind.annotation.RequestBody JourneyRequest request) {
