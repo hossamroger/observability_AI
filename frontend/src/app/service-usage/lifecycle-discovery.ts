@@ -3,7 +3,7 @@ import { ExplorerRow, Platform } from '../metric.model';
 export const CORRELATION_KEYS=['application_id','application_number','transaction_id','request_id'];
 export const RESULT_KEYS=['action_result','application_status','transaction_status','status','result'];
 export const FILTER_KEYS=['action_type','application_step','event_type','step_name'];
-const serviceKey=(key:string)=>/^(service|workflow|process|bpmn|application)[A-Za-z0-9_]{0,55}$/i.test(key)
+export const isServiceKey=(key:string)=>/^(service|workflow|process|bpmn|application)[A-Za-z0-9_]{0,55}$/i.test(key)
   &&!CORRELATION_KEYS.includes(key)&&!RESULT_KEYS.includes(key)&&!FILTER_KEYS.includes(key)
   &&!/^service_?name$/i.test(key);
 const eventLabel=/^v_[A-Za-z_][A-Za-z0-9_]{0,63}$/;
@@ -29,14 +29,14 @@ export function discoverEvents(rows:ExplorerRow[],platform:Platform):EventKeys[]
 export function evaluatePair(start:EventKeys|undefined,outcome:EventKeys|undefined):LifecyclePair{
   const end=new Set(outcome?.parameters.map(p=>p.key)??[]);
   const common=[...new Set((start?.parameters??[]).map(p=>p.key).filter(k=>end.has(k)))].sort();
-  return {start:start?.name??'',outcome:outcome?.name??'',serviceKeys:common.filter(serviceKey),
+  return {start:start?.name??'',outcome:outcome?.name??'',serviceKeys:common.filter(isServiceKey),
     correlationKeys:CORRELATION_KEYS.filter(k=>common.includes(k)),resultKeys:RESULT_KEYS.filter(k=>end.has(k))};
 }
 export function compatible(pair:LifecyclePair):boolean{
   return !!pair.start&&!!pair.outcome&&pair.start!==pair.outcome&&pair.serviceKeys.length>0&&pair.correlationKeys.length>0&&pair.resultKeys.length>0;
 }
 export function discoverPairs(events:EventKeys[]):LifecyclePair[]{
-  const hasServiceAndCorrelation=(e:EventKeys)=>e.parameters.some(p=>serviceKey(p.key))&&e.parameters.some(p=>CORRELATION_KEYS.includes(p.key));
+  const hasServiceAndCorrelation=(e:EventKeys)=>e.parameters.some(p=>isServiceKey(p.key))&&e.parameters.some(p=>CORRELATION_KEYS.includes(p.key));
   const starts=events.filter(hasServiceAndCorrelation);
   const outcomes=starts.filter(e=>e.parameters.some(p=>RESULT_KEYS.includes(p.key)));
   const pairs:LifecyclePair[]=[];
