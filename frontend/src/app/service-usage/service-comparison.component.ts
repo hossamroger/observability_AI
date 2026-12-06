@@ -35,9 +35,10 @@ export class ServiceComparisonComponent implements OnChanges,OnDestroy {
   ngOnDestroy():void{this.subscription?.unsubscribe();}
   options(platform:ServicePlatform):{value:string;label:string}[]{
     const pairs=new Set<string>();
+    const observed=new Set(this.discovery.rows.filter(r=>r.platform===platform&&r.kind==='PARAMETER')
+      .map(r=>r.label+'|'+r.detail));
     for(const a of this.catalog){
-      if(a.platform!==platform)continue;
-      if(this.discovery.rows.some(r=>r.platform===platform&&r.kind==='PARAMETER'&&r.label==='v_'+a.event&&r.detail==='v_'+a.parameter))
+      if(a.platform===platform&&observed.has('v_'+a.event+'|v_'+a.parameter))
         pairs.add(a.event+'|'+a.parameter);
     }
     return [...pairs].sort().map(value=>({value,label:value.replace('|',' / ')}));
