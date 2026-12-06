@@ -86,12 +86,18 @@ public class ApplicationRangeService {
         synchronized (this) {
             CachedRange existing = cache.get(key);
             if (existing != null && System.nanoTime() - existing.createdNanos < TimeUnit.MINUTES.toNanos(5)) return existing.response;
-            if (running || (attempted && System.nanoTime() - lastStarted < cooldownNanos))
-                throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, "Analytics request in progress or cooling down");
+            if(running)throw new AnalyticsReportException(HttpStatus.TOO_MANY_REQUESTS,"REPORT_RUNNING",null,null);
+            long remaining=cooldownNanos-(System.nanoTime()-lastStarted);
+            if(attempted&&remaining>0) {
+                long seconds=TimeUnit.NANOSECONDS.toSeconds(remaining-1)+1;
+                throw new AnalyticsReportException(HttpStatus.TOO_MANY_REQUESTS,"REPORT_COOLDOWN",null,seconds);
+            }
             running = true;
             attempted = true;
             lastStarted = System.nanoTime();
         }
+        String reportId=java.util.UUID.randomUUID().toString();
+        long started=System.nanoTime();
         try {
             CollectionBatch batch = bucketSeconds < 0 ? null : bucketSeconds == 0 ? connector.collectWindow(window[0], window[1])
                     : connector.collectHistory(window[0], window[1], bucketSeconds);
@@ -122,9 +128,12 @@ public class ApplicationRangeService {
             }
             return response;
         } catch (RuntimeException failure) {
-            org.slf4j.LoggerFactory.getLogger(ApplicationRangeService.class).warn("event=application_report_failed bucket_seconds={} category={}", bucketSeconds, failure.getClass().getSimpleName());
-            // Vendor exception bodies are deliberately not returned to callers.
-            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "BigQuery reporting request failed");
+            String category=ae.sharjah.digital.observability.connector.BigQueryFailureDiagnostics.category(failure);
+            org.slf4j.LoggerFactory.getLogger(ApplicationRangeService.class).warn(
+                "event=application_report_failed report_id={} bucket_seconds={} category={} duration_ms={} window_start={} window_end={}",
+                reportId,bucketSeconds,category,TimeUnit.NANOSECONDS.toMillis(System.nanoTime()-started),window[0],window[1]);
+            // No provider response bodies or exception messages.
+            throw new AnalyticsReportException(HttpStatus.BAD_GATEWAY,category,reportId,null);
         } finally {
             synchronized (this) { running = false; }
         }
