@@ -54,6 +54,7 @@
     <p class="note">Counts are events, not service transactions or success rates. Session and user counts are distinct within each service row and cannot be added across services. Missing, unsupported and conflicting values are excluded from the ranking; no arbitrary parameter values or user identifiers are displayed. Dynatrace RUM/backend performance and verified business outcomes are separate integrations.</p>
   </ng-container>
 </section>
+<app-service-usage-history [usage]="report" [catalog]="catalog"></app-service-usage-history>
 <app-service-comparison [catalog]="catalog" [discovery]="discovery" [currentReport]="report"></app-service-comparison>
 
 <app-service-session-journey [platform]="platform" [discovery]="discovery" [catalog]="catalog"></app-service-session-journey>
