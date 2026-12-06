@@ -163,3 +163,15 @@ export interface ServiceLifecycleReport {
   platform:Platform;startEvent:string;outcomeEvent:string;serviceKey:string;followupMinutes:number;
   windowStartUtc:string;windowEndUtc:string;generatedAtUtc:string;rows:ServiceLifecycleRow[];
 }
+
+export interface ServiceSessionRequest {
+  from:string;to:string;platform:Platform;startEvent:string;outcomeEvent:string;serviceKey:string;followupMinutes:number;
+}
+export interface ServiceSessionRow {
+  kind:'SERVICE'|'QUALITY';label:string;sessions:number;events:number;reached:number;notReached:number;observing:number;
+  averageMs:number|null;p95Ms:number|null;
+}
+export interface ServiceSessionReport {
+  platform:Platform;startEvent:string;outcomeEvent:string;serviceKey:string;followupMinutes:number;correlation:'SESSION';
+  windowStartUtc:string;windowEndUtc:string;generatedAtUtc:string;rows:ServiceSessionRow[];
+}
