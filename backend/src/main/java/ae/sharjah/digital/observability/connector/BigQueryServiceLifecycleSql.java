@@ -49,7 +49,7 @@ final class BigQueryServiceLifecycleSql {
             +"latest AS (SELECT s.service_id,s.correlation_id,s.start_ts,s.start_events, "
             +"ARRAY_AGG(IF(t.event_timestamp IS NULL,NULL,STRUCT(t.event_timestamp AS ts,t.outcome AS status)) IGNORE NULLS ORDER BY t.event_timestamp DESC LIMIT 1)[SAFE_OFFSET(0)] AS last_signal "
             +"FROM starts s LEFT JOIN terminal_events t ON t.service_id=s.service_id AND t.correlation_id=s.correlation_id "
-            +"AND t.event_timestamp>=s.start_ts AND t.event_timestamp<=s.start_ts+@followup_us GROUP BY s.service_id,s.correlation_id,s.start_ts,s.start_events), "
+            +"AND t.event_timestamp>=s.start_ts AND t.event_timestamp<s.start_ts+@followup_us GROUP BY s.service_id,s.correlation_id,s.start_ts,s.start_events), "
             +"cohort AS (SELECT service_id,start_events,CASE WHEN start_ts+@followup_us>UNIX_MICROS(@end) THEN 'OBSERVING' "
             +"WHEN last_signal IS NULL THEN 'NO_OUTCOME' WHEN last_signal.ts=start_ts THEN 'AMBIGUOUS' ELSE last_signal.status END AS status, "
             +"(last_signal.ts-start_ts)/1000.0 AS elapsed_ms FROM latest), "
