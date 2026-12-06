@@ -42,18 +42,37 @@ class BigQueryServiceUsageSqlTest {
         row(rows,"QUALITY","MISSING",3,2,3);
         row(rows,"SERVICE","XX-001",4,3,3);
         row(rows,"SERVICE","XX-002",3,3,3);
-        assertEquals(5,ServiceUsageResultParser.parse(rows).size());
+        assertEquals(5,ServiceUsageResultParser.parse(rows,false).size());
         rows.remove(4);
-        assertThrows(BigQueryCollectionException.class,()->ServiceUsageResultParser.parse(rows));
+        assertThrows(BigQueryCollectionException.class,()->ServiceUsageResultParser.parse(rows,false));
     }
+    @Test void numericIdsAreRestrictedToExplicitServiceIdKeys(){
+        assertTrue(new ServiceUsageDefinition("IOS","example_click","service_id").allowsNumericId());
+        assertTrue(new ServiceUsageDefinition("ANDROID","example_click","serviceId").allowsNumericId());
+        assertFalse(new ServiceUsageDefinition("WEB","example_click","application_id").allowsNumericId());
+        assertFalse(new ServiceUsageDefinition("WEB","example_click","service_name").allowsNumericId());
+        ArrayNode rows=json.createArrayNode();
+        row(rows,"TOTAL","ALL",3,2,2);
+        row(rows,"QUALITY","MATCHED",3,2,2);
+        row(rows,"SERVICE","123",2,2,2);
+        row(rows,"SERVICE","XX-001",1,1,1);
+        assertEquals(4,ServiceUsageResultParser.parse(rows,true).size());
+        assertThrows(BigQueryCollectionException.class,()->ServiceUsageResultParser.parse(rows,false));
+        String sql=BigQueryServiceUsageSql.sql(Arrays.asList("example.analytics.events_20260101"));
+        assertTrue(sql.contains("IF(@allow_numeric_id,CAST(p.value.int_value AS STRING),NULL)"));
+        assertTrue(sql.contains("SELECT DISTINCT candidate"));
+        assertTrue(sql.contains("r'^[0-9]{1,12}$'"));
+        assertTrue(sql.contains("ARRAY_LENGTH(values_found)>1"));
+    }
+
     @Test void zeroEventsAreValidButArbitraryLabelsAreNot(){
         ArrayNode empty=json.createArrayNode();
         row(empty,"TOTAL","ALL",0,0,0);
-        assertEquals(1,ServiceUsageResultParser.parse(empty).size());
+        assertEquals(1,ServiceUsageResultParser.parse(empty,false).size());
         ArrayNode invalid=json.createArrayNode();
         row(invalid,"TOTAL","ALL",1,1,1);
         row(invalid,"QUALITY","MATCHED",1,1,1);
         row(invalid,"SERVICE","private@example.test",1,1,1);
-        assertThrows(BigQueryCollectionException.class,()->ServiceUsageResultParser.parse(invalid));
+        assertThrows(BigQueryCollectionException.class,()->ServiceUsageResultParser.parse(invalid,false));
     }
 }
