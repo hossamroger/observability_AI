@@ -6,7 +6,8 @@ import java.util.*;
 final class ServiceUsageResultParser {
     private ServiceUsageResultParser(){}
     static List<Map<String,Object>> parse(JsonNode rows){
-        require(rows.isArray()&&rows.size()<=5000);
+        require(rows.isArray());
+        if(rows.size()>5000)throw new BigQueryCollectionException(BigQueryCollectionException.Category.PAGINATED_RESULT);
         List<Map<String,Object>> result=new ArrayList<>();
         Set<String> keys=new HashSet<>();
         long total=-1,quality=0,matched=0,services=0;
