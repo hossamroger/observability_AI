@@ -6,9 +6,12 @@ import { DashboardService } from '../dashboard.service';
 import { analyticsErrorMessage } from '../analytics-error';
 import { ExplorerReport, Platform, ServiceUsageReport, ServiceUsageRow } from '../metric.model';
 
+import { aliasIndex, CATALOG_TEMPLATE, findAlias, parseCatalog, ServiceAlias } from './service-catalog';
+import { ServiceComparisonComponent } from './service-comparison.component';
+
 type SortKey='label'|'events'|'sessions'|'users';
 @Component({
-  selector:'app-service-usage',standalone:true,imports:[CommonModule,FormsModule],
+  selector:'app-service-usage',standalone:true,imports:[CommonModule,FormsModule,ServiceComparisonComponent],
   templateUrl:'./service-usage.component.html',styleUrls:['../event-explorer/event-explorer.component.css','./service-usage.component.css']
 })
 export class ServiceUsageComponent implements OnChanges,OnDestroy {
@@ -25,9 +28,55 @@ export class ServiceUsageComponent implements OnChanges,OnDestroy {
   error='';
   report?:ServiceUsageReport;
   private subscription?:Subscription;
-  constructor(private readonly dashboard:DashboardService){}
+  private readonly catalogStorageKey='observability.service-catalog.v1';
+  catalog:ServiceAlias[]=[];
+  private index=aliasIndex([]);
+  catalogError='';
+  catalogNotice='';
+  catalogLoading=false;
+  private destroyed=false;
+  constructor(private readonly dashboard:DashboardService){
+    try{
+      const saved=localStorage.getItem(this.catalogStorageKey);
+      if(saved)this.setCatalog(parseCatalog(saved));
+    }catch{this.catalogError='Saved catalog could not be read. Import a verified CSV again.';}
+  }
+  private setCatalog(rows:ServiceAlias[]):void{
+    this.catalog=rows;this.index=aliasIndex(rows);this.page=0;
+  }
+  async importCatalog(event:Event):Promise<void>{
+    const input=event.target as HTMLInputElement,file=input.files?.[0];
+    input.value='';
+    if(!file||this.catalogLoading)return;
+    this.catalogError='';this.catalogNotice='';this.catalogLoading=true;
+    try{
+      if(file.size>2000000)throw new Error('CSV exceeds the 2 MB file limit.');
+      const csv=await file.text();
+      if(this.destroyed)return;
+      const rows=parseCatalog(csv);
+      this.setCatalog(rows);
+      try{localStorage.setItem(this.catalogStorageKey,csv);this.catalogNotice='Catalog imported and saved in this browser.';}
+      catch{this.catalogNotice='Catalog imported for this view only; browser storage is unavailable.';}
+    }catch(error){
+      if(!this.destroyed)this.catalogError=error instanceof Error?error.message:'Catalog import failed.';
+    }finally{this.catalogLoading=false;}
+  }
+  clearCatalog():void{
+    this.catalogError='';this.catalogNotice='';
+    try{localStorage.removeItem(this.catalogStorageKey);this.setCatalog([]);this.catalogNotice='Catalog removed.';}
+    catch{this.catalogError='Could not remove saved catalog from browser storage.';}
+  }
+  downloadTemplate():void{
+    const url=URL.createObjectURL(new Blob([CATALOG_TEMPLATE],{type:'text/csv;charset=utf-8'}));
+    const link=document.createElement('a');link.href=url;link.download='service-catalog-template.csv';link.click();
+    setTimeout(()=>URL.revokeObjectURL(url),1000);
+  }
+  alias(row:ServiceUsageRow):ServiceAlias|undefined{return this.report?findAlias(this.index,this.report,row.label):undefined;}
+  get mappedEvents():number{return this.serviceRows.reduce((sum,r)=>sum+(this.alias(r)?r.events:0),0);}
+  get unmappedIds():number{return this.serviceRows.filter(r=>!this.alias(r)).length;}
+
   ngOnChanges():void{this.cancel();this.event='';this.key='';this.search='';this.page=0;}
-  ngOnDestroy():void{this.subscription?.unsubscribe();}
+  ngOnDestroy():void{this.destroyed=true;this.subscription?.unsubscribe();}
   private cancel():void{this.subscription?.unsubscribe();this.report=undefined;this.loading=false;this.error='';this.page=0;}
   private get candidates(){
     return (this.discovery?.rows??[]).filter(r=>r.platform===this.platform&&r.kind==='PARAMETER'
@@ -61,7 +110,7 @@ export class ServiceUsageComponent implements OnChanges,OnDestroy {
   ];}
   get filteredRows():ServiceUsageRow[]{
     const q=this.search.trim().toUpperCase();
-    return this.serviceRows.filter(r=>r.label.includes(q)).sort((a,b)=>{
+    return this.serviceRows.filter(r=>(r.label+' '+(this.alias(r)?.serviceCode??'')+' '+(this.alias(r)?.serviceName??'')).toUpperCase().includes(q)).sort((a,b)=>{
       const delta=this.sort==='label'?a.label.localeCompare(b.label):a[this.sort]-b[this.sort];
       return (this.descending?-delta:delta)||a.label.localeCompare(b.label);
     });
