@@ -74,6 +74,20 @@ public class ApplicationRangeService {
         return runReport(connector,resolveWindow(null,from,to,connector.latestAvailableEnd()),-4,null,definition);
     }
 
+    public Map<String,Object> serviceLifecycle(String from,String to,String platform,String startEvent,String outcomeEvent,String serviceKey,
+            String correlationKey,String resultKey,String successValue,String failureValue,String filterKey,String filterValue,int followupMinutes) {
+        BigQueryGa4Connector connector=connectors.getIfAvailable();
+        if(!enabled||connector==null)throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,"On-demand analytics disabled");
+        ae.sharjah.digital.observability.domain.ServiceLifecycleDefinition definition;
+        try{definition=new ae.sharjah.digital.observability.domain.ServiceLifecycleDefinition(platform,startEvent,outcomeEvent,serviceKey,
+                correlationKey,resultKey,successValue,failureValue,filterKey,filterValue,followupMinutes);}
+        catch(IllegalArgumentException invalid){throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Invalid lifecycle definition");}
+        Instant[] window=resolveWindow(null,from,to,connector.latestAvailableEnd());
+        if(Duration.between(window[0],window[1]).compareTo(Duration.ofMinutes(followupMinutes))<=0)
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Reporting window must exceed the follow-up duration");
+        return runReport(connector,window,-5,null,null,definition);
+    }
+
     public Map<String,Object> journey(String platform,String correlation,int followupMinutes,java.util.List<String> stages,String from,String to) {
         BigQueryGa4Connector connector=connectors.getIfAvailable();
         if(!enabled||connector==null) throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,"On-demand analytics disabled");
@@ -96,7 +110,13 @@ public class ApplicationRangeService {
 
     private Map<String,Object> runReport(BigQueryGa4Connector connector,Instant[] window,int bucketSeconds,JourneyDefinition journey,
             ae.sharjah.digital.observability.domain.ServiceUsageDefinition usage) {
-        String key = bucketSeconds + "/" + window[0] + "/" + window[1] + (journey==null?"":"/"+journey.key())+(usage==null?"":"/"+usage.cacheKey());
+        return runReport(connector,window,bucketSeconds,journey,usage,null);
+    }
+
+    private Map<String,Object> runReport(BigQueryGa4Connector connector,Instant[] window,int bucketSeconds,JourneyDefinition journey,
+            ae.sharjah.digital.observability.domain.ServiceUsageDefinition usage,
+            ae.sharjah.digital.observability.domain.ServiceLifecycleDefinition lifecycle) {
+        String key = bucketSeconds + "/" + window[0] + "/" + window[1] + (journey==null?"":"/"+journey.key())+(usage==null?"":"/"+usage.cacheKey())+(lifecycle==null?"":"/"+lifecycle.cacheKey());
         synchronized (this) {
             CachedRange existing = cache.get(key);
             if (existing != null && System.nanoTime() - existing.createdNanos < TimeUnit.MINUTES.toNanos(5)) return existing.response;
@@ -119,7 +139,13 @@ public class ApplicationRangeService {
             response.put("windowStartUtc", window[0].toString());
             response.put("windowEndUtc", window[1].toString());
             response.put("generatedAtUtc", Instant.now().toString());
-            if(usage!=null){
+            if(lifecycle!=null){
+                response.put("rows",connector.collectServiceLifecycle(window[0],window[1],lifecycle));
+                response.put("platform",lifecycle.platform);response.put("startEvent",lifecycle.startEvent);
+                response.put("serviceKey",lifecycle.serviceKey);response.put("outcomeEvent",lifecycle.outcomeEvent);
+                response.put("followupMinutes",lifecycle.followupMinutes);
+                response.put("generatedAtUtc",Instant.now().toString());
+            }else if(usage!=null){
                 response.put("rows",connector.collectServiceUsage(window[0],window[1],usage));
                 response.put("platform",usage.platform);response.put("event",usage.event);response.put("key",usage.key);
                 response.put("generatedAtUtc",Instant.now().toString());
