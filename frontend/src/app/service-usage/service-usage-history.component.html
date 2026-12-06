@@ -1,0 +1,38 @@
+<section class="usage">
+  <header><h3>Historical service trends</h3><small>Observed usage over time · on demand</small></header>
+  <p class="note">Analyze a service identifier from the usage report above using the same platform, event, parameter and reporting window. Choose a longer discovery period and reload service usage to extend the trend.</p>
+  <p *ngIf="!usage" class="note">Load a service usage report first.</p>
+  <ng-container *ngIf="usage">
+    <div class="controls">
+      <label>Service identifier <select [ngModel]="identifier" (ngModelChange)="changeIdentifier($event)" [disabled]="loading||!options.length"><option value="">Select service</option><option *ngFor="let o of options" [value]="o.identifier">{{o.label}} · {{o.events | number}} events</option></select></label>
+      <button type="button" class="primary" (click)="load()" [disabled]="!canRun">{{loading?'Loading…':'Load historical trend'}}</button>
+    </div>
+    <p class="note" *ngIf="!options.length">No supported service IDs in the current usage report.</p>
+    <p class="error" *ngIf="error" role="alert">{{error}}</p>
+    <p class="empty" *ngIf="loading" role="status">Loading service time buckets…</p>
+    <ng-container *ngIf="report as r">
+      <p class="note">{{title}} · {{r.platform}} · {{r.event}} / {{r.key}} · {{r.windowStartUtc | date:'medium'}} – {{r.windowEndUtc | date:'medium'}} · {{r.bucketSeconds/60}} min buckets · generated {{r.generatedAtUtc | date:'medium'}}</p>
+      <div class="kpis">
+        <div><small>Observed service events</small><strong>{{totalEvents | number}}</strong></div>
+        <div><small>Share of matched events</small><strong>{{(usageShare | number:'1.0-1') ?? '—'}}<ng-container *ngIf="usageShare!==null">%</ng-container></strong></div>
+        <div><small>Identifier format coverage</small><strong>{{(coverage | number:'1.0-1') ?? '—'}}<ng-container *ngIf="coverage!==null">%</ng-container></strong></div>
+        <div><small>Peak bucket events</small><strong>{{peak?.events | number}}</strong><small *ngIf="peak">{{peak.startUtc | date:'short'}}</small></div>
+      </div>
+      <p *ngIf="snapshotChanged" class="note">The usage total differs from the earlier usage snapshot. GA4 export data may have changed between requests; this trend is a separate query, not a frozen snapshot.</p>
+      <p *ngIf="partialLastBucket" class="note">The final bucket is shorter than the others. Compare raw counts with care.</p>
+      <div class="controls"><label>Chart metric <select [(ngModel)]="metric"><option value="events">Observed events</option><option value="sessions">Distinct sessions</option><option value="users">Distinct users</option><option value="share">Share of matched events</option></select></label></div>
+      <div class="service-trend-scroll">
+        <div class="service-trend-chart" role="img" [attr.aria-label]="metricLabel+' over time; exact values in the table below'" [style.min-width.px]="chartWidth">
+          <div class="service-trend-bar" *ngFor="let p of points" [title]="tooltip(p)"><div [class.unavailable]="value(p)===null" [style.height.%]="barHeight(p)"></div></div>
+        </div>
+      </div>
+      <div class="service-trend-axis"><span>{{r.windowStartUtc | date:'short'}}</span><span>{{r.windowEndUtc | date:'short'}}</span></div>
+      <details><summary>Exact bucket values ({{points.length}})</summary>
+        <div class="table-scroll"><table><thead><tr><th>Start</th><th>End (exclusive)</th><th>Service events</th><th>Distinct sessions</th><th>Distinct users</th><th>All selected events</th><th>Matched ID events</th><th>Share %</th></tr></thead><tbody>
+          <tr *ngFor="let p of points"><td>{{p.startUtc | date:'short'}}</td><td>{{p.endUtc | date:'short'}}</td><td>{{p.events | number}}</td><td>{{p.sessions | number}}</td><td>{{p.users | number}}</td><td>{{p.totalEvents | number}}</td><td>{{p.matchedEvents | number}}</td><td>{{(share(p) | number:'1.0-1') ?? '—'}}</td></tr>
+        </tbody></table></div>
+      </details>
+      <p class="note">Zero means no matching exported events were observed, not proof of no usage. Sessions and users are distinct within each bucket; they must not be summed across time. Share is unavailable when no supported IDs were observed in a bucket. Counts do not measure completed transactions, and catalog aliases are not automatically merged.</p>
+    </ng-container>
+  </ng-container>
+</section>
