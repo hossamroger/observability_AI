@@ -282,52 +282,70 @@ public class BigQueryGa4Connector implements MonitoringConnector {
 
     private JsonNode executeQuery(Instant start, Instant end, int bucketSeconds,
             ae.sharjah.digital.observability.domain.JourneyDefinition definition) throws Exception {
-        HttpHeaders headers = new HttpHeaders();
-        headers.setBearerAuth(credentials().getAccessToken().getTokenValue());
-        headers.setContentType(MediaType.APPLICATION_JSON);
-        List<String> tables = new BigQueryExportTableResolver(http, project, dataset)
-                .resolve(start, end, zone, headers);
-        ObjectNode request = json.createObjectNode();
-        request.put("query", definition != null ? journeySql(tables,definition) : bucketSeconds == -3 ? screenFlowSql(tables) : bucketSeconds == -1 ? explorerSql(tables) : bucketSeconds == 0 ? sql(tables) : historySql(tables));
-        request.put("useLegacySql", false);
-        request.put("location", location);
-        request.put("maximumBytesBilled", Long.toString(maximumBytes));
-        request.put("timeoutMs", 10000);
-        request.put("jobTimeoutMs", Long.toString(Math.max(10000L,Math.min(180000L,jobTimeoutMillis))));
-        request.put("parameterMode", "NAMED");
-        request.putArray("queryParameters")
-            .add(param("web", "STRING", web)).add(param("android", "STRING", android))
-            .add(param("ios", "STRING", ios))
-            .add(param("start", "TIMESTAMP", start.toString()))
-            .add(param("end", "TIMESTAMP", end.toString()));
-        if (bucketSeconds >= 0) request.withArray("queryParameters").add(param("home_screen", "STRING", homeScreen));
-        if (bucketSeconds > 0) request.withArray("queryParameters").add(param("bucket_us", "INT64", Long.toString(bucketSeconds * 1000000L)));
-        if(definition!=null){
-            request.withArray("queryParameters").add(param("journey_platform","STRING",definition.platform))
-                .add(param("followup_us","INT64",Long.toString(definition.followupMinutes*60000000L)));
-            for(int i=0;i<definition.stages.size();i++){
-                String[] stage=definition.stages.get(i).split(":",2);
-                request.withArray("queryParameters").add(param("kind"+i,"STRING",stage[0])).add(param("label"+i,"STRING",stage[1]));
-            }
-        }
-        String response = http.postForObject("https://bigquery.googleapis.com/bigquery/v2/projects/" + project + "/queries",
-                new HttpEntity<>(request, headers), String.class);
-        JsonNode root = awaitQueryResult(json.readTree(response), headers);
-        if (root.path("errors").size() > 0)
-            throw new BigQueryCollectionException(BigQueryFailureDiagnostics.classifyProviderError(root.path("errors")));
-        if (!root.path("jobComplete").asBoolean())
-            throw new BigQueryCollectionException(BigQueryCollectionException.Category.QUERY_PENDING);
-        if (root.hasNonNull("pageToken"))
-            throw new BigQueryCollectionException(BigQueryCollectionException.Category.PAGINATED_RESULT);
         String reportKind=definition!=null?"JOURNEY":bucketSeconds==-3?"SCREEN_FLOW":bucketSeconds==-1?"EXPLORER":bucketSeconds>0?"HISTORY":"AGGREGATE";
-        LOG.info("event=bigquery_query_usage report_kind={} bytes_processed={} bytes_billed={} cache_hit={} window_start={} window_end={}",
-                reportKind,root.path("totalBytesProcessed").asText("unknown"),root.path("totalBytesBilled").asText("unknown"),
-                root.path("cacheHit").asText("unknown"),start,end);
-        return root;
+        BigQueryReadRetry reads=new BigQueryReadRetry(http);
+        long started=System.nanoTime();
+        String phase="AUTHENTICATION";
+        int tableCount=0;
+        try {
+            HttpHeaders headers = new HttpHeaders();
+            headers.setBearerAuth(credentials().getAccessToken().getTokenValue());
+            headers.setContentType(MediaType.APPLICATION_JSON);
+            phase="EXPORT_TABLE_LOOKUP";
+            List<String> tables = new BigQueryExportTableResolver(reads, project, dataset)
+                    .resolve(start, end, zone, headers);
+            tableCount=tables.size();
+            phase="QUERY_BUILD";
+            ObjectNode request = json.createObjectNode();
+            request.put("query", definition != null ? journeySql(tables,definition) : bucketSeconds == -3 ? screenFlowSql(tables) : bucketSeconds == -1 ? explorerSql(tables) : bucketSeconds == 0 ? sql(tables) : historySql(tables));
+            request.put("useLegacySql", false);
+            request.put("location", location);
+            request.put("maximumBytesBilled", Long.toString(maximumBytes));
+            request.put("timeoutMs", 10000);
+            request.put("jobTimeoutMs", Long.toString(Math.max(10000L,Math.min(180000L,jobTimeoutMillis))));
+            request.put("parameterMode", "NAMED");
+            request.putArray("queryParameters")
+                .add(param("web", "STRING", web)).add(param("android", "STRING", android))
+                .add(param("ios", "STRING", ios))
+                .add(param("start", "TIMESTAMP", start.toString()))
+                .add(param("end", "TIMESTAMP", end.toString()));
+            if (bucketSeconds >= 0) request.withArray("queryParameters").add(param("home_screen", "STRING", homeScreen));
+            if (bucketSeconds > 0) request.withArray("queryParameters").add(param("bucket_us", "INT64", Long.toString(bucketSeconds * 1000000L)));
+            if(definition!=null){
+                request.withArray("queryParameters").add(param("journey_platform","STRING",definition.platform))
+                    .add(param("followup_us","INT64",Long.toString(definition.followupMinutes*60000000L)));
+                for(int i=0;i<definition.stages.size();i++){
+                    String[] stage=definition.stages.get(i).split(":",2);
+                    request.withArray("queryParameters").add(param("kind"+i,"STRING",stage[0])).add(param("label"+i,"STRING",stage[1]));
+                }
+            }
+            phase="QUERY_SUBMISSION";
+            String response = http.postForObject("https://bigquery.googleapis.com/bigquery/v2/projects/" + project + "/queries",
+                    new HttpEntity<>(request, headers), String.class);
+            phase="QUERY_RESULT_POLL";
+            JsonNode root = awaitQueryResult(json.readTree(response), headers,reads);
+            phase="QUERY_RESULT_VALIDATION";
+            if (root.path("errors").size() > 0)
+                throw new BigQueryCollectionException(BigQueryFailureDiagnostics.classifyProviderError(root.path("errors")));
+            if (!root.path("jobComplete").asBoolean())
+                throw new BigQueryCollectionException(BigQueryCollectionException.Category.QUERY_PENDING);
+            if (root.hasNonNull("pageToken"))
+                throw new BigQueryCollectionException(BigQueryCollectionException.Category.PAGINATED_RESULT);
+
+            LOG.info("event=bigquery_query_usage report_kind={} bytes_processed={} bytes_billed={} cache_hit={} window_start={} window_end={}",
+                    reportKind,root.path("totalBytesProcessed").asText("unknown"),root.path("totalBytesBilled").asText("unknown"),
+                    root.path("cacheHit").asText("unknown"),start,end);
+            return root;
+        } catch(Exception failure) {
+            LOG.warn("event=bigquery_query_failed report_kind={} phase={} category={} table_count={} read_retry_used={} duration_ms={} window_start={} window_end={}",
+                    reportKind,phase,BigQueryFailureDiagnostics.category(failure),tableCount,reads.wasUsed(),
+                    java.util.concurrent.TimeUnit.NANOSECONDS.toMillis(System.nanoTime()-started),start,end);
+            throw failure;
+        }
     }
 
     /** Poll the same query job, never resubmit a potentially billable query. */
-    private JsonNode awaitQueryResult(JsonNode result, HttpHeaders headers) throws Exception {
+    private JsonNode awaitQueryResult(JsonNode result, HttpHeaders headers,BigQueryReadRetry reads) throws Exception {
         if (result.path("jobComplete").asBoolean() || result.path("errors").size() > 0) return result;
         String jobId = result.path("jobReference").path("jobId").asText();
         if (jobId.isEmpty()) return result;
@@ -338,8 +356,7 @@ public class BigQueryGa4Connector implements MonitoringConnector {
                 .queryParam("timeoutMs", 2000)
                 .build().encode().toUri();
         for (int attempt = 0; attempt < 4; attempt++) {
-            String response = http.exchange(uri, org.springframework.http.HttpMethod.GET,
-                    new HttpEntity<Void>(headers), String.class).getBody();
+            String response = reads.get(uri,headers,"QUERY_RESULT_POLL");
             result = json.readTree(response);
             if (result.path("jobComplete").asBoolean() || result.path("errors").size() > 0) break;
         }

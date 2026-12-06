@@ -7,21 +7,23 @@ import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
-import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
-import org.springframework.http.HttpMethod;
 import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.RestTemplate;
 import org.springframework.web.util.UriComponentsBuilder;
 
 /** Select exactly one GA4 export per property-local day. Never combine daily and intraday for the same day. */
 final class BigQueryExportTableResolver {
-    private final RestTemplate http;
+    private final BigQueryReadRetry reads;
     private final String project;
     private final String dataset;
 
     BigQueryExportTableResolver(RestTemplate http, String project, String dataset) {
-        this.http = http;
+        this(new BigQueryReadRetry(http),project,dataset);
+    }
+
+    BigQueryExportTableResolver(BigQueryReadRetry reads,String project,String dataset) {
+        this.reads=reads;
         this.project = project;
         this.dataset = dataset;
     }
@@ -58,7 +60,7 @@ final class BigQueryExportTableResolver {
                 .queryParam("fields", "tableReference")
                 .build().encode().toUri();
         try {
-            http.exchange(uri, HttpMethod.GET, new HttpEntity<Void>(headers), String.class);
+            reads.get(uri,headers,"EXPORT_TABLE_LOOKUP");
             return true;
         } catch (HttpClientErrorException.NotFound missing) {
             return false;
