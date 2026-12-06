@@ -28,7 +28,7 @@ export function analyticsErrorMessage(error: HttpErrorResponse): string {
     if(code==='REPORT_RUNNING')return 'Another analytics report is running. Retry after it finishes.';
     const seconds=error.error?.retryAfterSeconds;
     if(code==='REPORT_COOLDOWN'&&typeof seconds==='number'&&Number.isFinite(seconds)&&seconds>0)
-      return 'Reporting cooldown: retry in '+Math.ceil(seconds)+' seconds (at the time of this response).';
+      return 'Reporting cooldown: retry in '+Math.ceil(seconds)+' seconds (at the time of this response), or after the pending request completes.';
     return 'Another report is running or the shared cooldown has not elapsed.';
   }
   if(error.status===400)return 'Invalid report definition or reporting window.';
