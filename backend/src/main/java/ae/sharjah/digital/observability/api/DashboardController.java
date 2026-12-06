@@ -119,6 +119,15 @@ public class DashboardController {
         return applicationRanges.screenFlow(minutes,from,to);
     }
 
+    @org.springframework.web.bind.annotation.PostMapping("/application-service-usage-history")
+    public Map<String,Object> applicationServiceUsageHistory(@org.springframework.web.bind.annotation.RequestBody ServiceHistoryRequest request){
+        if(request==null)throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.BAD_REQUEST);
+        return applicationRanges.serviceUsageHistory(request.platform,request.event,request.key,request.identifier,request.from,request.to);
+    }
+    public static final class ServiceHistoryRequest {
+        public String platform,event,key,identifier,from,to;
+    }
+
     @org.springframework.web.bind.annotation.PostMapping("/application-service-usage")
     public Map<String,Object> applicationServiceUsage(@org.springframework.web.bind.annotation.RequestBody ServiceUsageRequest request) {
         if(request==null)throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.BAD_REQUEST);
