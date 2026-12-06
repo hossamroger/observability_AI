@@ -65,6 +65,15 @@ public class ApplicationRangeService {
         return runReport(connector,resolveWindow(minutes,from,to,connector.latestAvailableEnd()),-3);
     }
 
+    public Map<String,Object> serviceUsage(String platform,String event,String key,String from,String to) {
+        BigQueryGa4Connector connector=connectors.getIfAvailable();
+        if(!enabled||connector==null)throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,"On-demand analytics disabled");
+        ae.sharjah.digital.observability.domain.ServiceUsageDefinition definition;
+        try{definition=new ae.sharjah.digital.observability.domain.ServiceUsageDefinition(platform,event,key);}
+        catch(IllegalArgumentException invalid){throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Invalid service usage definition");}
+        return runReport(connector,resolveWindow(null,from,to,connector.latestAvailableEnd()),-4,null,definition);
+    }
+
     public Map<String,Object> journey(String platform,String correlation,int followupMinutes,java.util.List<String> stages,String from,String to) {
         BigQueryGa4Connector connector=connectors.getIfAvailable();
         if(!enabled||connector==null) throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,"On-demand analytics disabled");
@@ -82,7 +91,12 @@ public class ApplicationRangeService {
     }
 
     private Map<String, Object> runReport(BigQueryGa4Connector connector, Instant[] window, int bucketSeconds, JourneyDefinition journey) {
-        String key = bucketSeconds + "/" + window[0] + "/" + window[1] + (journey==null?"":"/"+journey.key());
+        return runReport(connector,window,bucketSeconds,journey,null);
+    }
+
+    private Map<String,Object> runReport(BigQueryGa4Connector connector,Instant[] window,int bucketSeconds,JourneyDefinition journey,
+            ae.sharjah.digital.observability.domain.ServiceUsageDefinition usage) {
+        String key = bucketSeconds + "/" + window[0] + "/" + window[1] + (journey==null?"":"/"+journey.key())+(usage==null?"":"/"+usage.cacheKey());
         synchronized (this) {
             CachedRange existing = cache.get(key);
             if (existing != null && System.nanoTime() - existing.createdNanos < TimeUnit.MINUTES.toNanos(5)) return existing.response;
@@ -105,7 +119,11 @@ public class ApplicationRangeService {
             response.put("windowStartUtc", window[0].toString());
             response.put("windowEndUtc", window[1].toString());
             response.put("generatedAtUtc", Instant.now().toString());
-            if(journey!=null) {
+            if(usage!=null){
+                response.put("rows",connector.collectServiceUsage(window[0],window[1],usage));
+                response.put("platform",usage.platform);response.put("event",usage.event);response.put("key",usage.key);
+                response.put("generatedAtUtc",Instant.now().toString());
+            }else if(journey!=null) {
                 response.put("rows",connector.collectJourney(window[0],window[1],journey));
                 response.put("platform",journey.platform);
                 response.put("correlation",journey.correlation);
