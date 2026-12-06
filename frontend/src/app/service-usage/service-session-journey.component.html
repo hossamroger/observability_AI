@@ -1,0 +1,37 @@
+<section class="usage">
+  <header><h3>Service session journey</h3><small>Navigation analysis · no transaction ID required</small></header>
+  <p class="note">Select an event carrying a service ID (for example, a service card click) and any observed target event (for example, add payment info or purchase). The target does not need the same service ID or a transaction ID. This measures subsequent activity in the same observed user/session, not a confirmed business transaction or payment success.</p>
+  <div class="controls">
+    <label>Service entry event <select [ngModel]="startEvent" (ngModelChange)="chooseStart($event)" [disabled]="loading"><option value="">Select entry event</option><option *ngFor="let e of startOptions" [value]="e.name">{{e.name}}</option></select></label>
+    <label>Entry service identifier <select [(ngModel)]="serviceKey" (ngModelChange)="invalidate()" [disabled]="loading||!serviceOptions.length"><option value="">Select identifier</option><option *ngFor="let k of serviceOptions" [value]="k">{{k}}</option></select></label>
+    <label>Target event <select [(ngModel)]="outcomeEvent" (ngModelChange)="invalidate()" [disabled]="loading"><option value="">Select target</option><option *ngFor="let e of outcomeOptions" [value]="e.name">{{e.name}} ({{e.events | number}})</option></select></label>
+    <label>Follow-up <select [(ngModel)]="followupMinutes" (ngModelChange)="invalidate()" [disabled]="loading"><option *ngFor="let n of [5,15,30,60]" [ngValue]="n">{{n}} minutes</option></select></label>
+    <button type="button" class="primary" (click)="load()" [disabled]="!canRun">{{loading?'Analyzing…':'Analyze session journey'}}</button>
+  </div>
+  <p class="note" *ngIf="!startOptions.length">No service identifier parameter was discovered on this platform. Choose another discovery period or check instrumentation.</p>
+  <p class="note" *ngIf="!enoughWindow">Select a discovery window longer than the follow-up.</p>
+  <p class="note">One cohort entry per observed user + GA session. Sessions with multiple distinct service IDs or any invalid entry service ID in the scanned window are excluded. Repeated entry events for the same service count once; the first later target is used. This is a conservative association, not proof that the target belongs to the service; untracked navigation may occur.</p>
+  <p class="error" *ngIf="error" role="alert">{{error}}</p>
+  <p *ngIf="loading" class="empty" role="status">Loading session-level journey…</p>
+  <ng-container *ngIf="report as r">
+    <p class="note">{{r.windowStartUtc | date:'medium'}} – {{r.windowEndUtc | date:'medium'}} · {{r.startEvent}} → {{r.outcomeEvent}} · {{r.followupMinutes}} min follow-up</p>
+    <div class="kpis">
+      <div><small>Eligible entry sessions</small><strong>{{total('sessions') | number}}</strong></div>
+      <div><small>Target reached</small><strong>{{total('reached') | number}}</strong></div>
+      <div><small>Target not observed</small><strong>{{total('notReached') | number}}</strong></div>
+      <div><small>Still observing</small><strong>{{total('observing') | number}}</strong></div>
+      <div><small>Target reach rate (mature sessions)</small><strong>{{(rate(total('reached'),total('notReached')) | number:'1.0-1') ?? '—'}}<ng-container *ngIf="total('reached')+total('notReached')">%</ng-container></strong></div>
+    </div>
+    <p class="note">Recent entries are excluded from the reach-rate denominator until the full follow-up has elapsed. A missing target is not a failed transaction.</p>
+    <div class="controls"><label>Search service <input type="search" [(ngModel)]="search" (ngModelChange)="page=0" placeholder="ID, code or name"></label></div>
+    <div class="table-scroll"><table><thead><tr><th>Service ID</th><th>Service code / name</th><th>Sessions</th><th>Reached</th><th>Not observed</th><th>Observing</th><th>Reach %</th><th>Average elapsed (s)</th><th>P95 elapsed (s)</th></tr></thead><tbody>
+      <tr *ngFor="let row of visibleRows"><td>{{row.label}}</td><td>{{alias(row)?.serviceCode ?? '—'}} · {{alias(row)?.serviceName ?? 'Unmapped'}}</td><td>{{row.sessions | number}}</td><td>{{row.reached | number}}</td><td>{{row.notReached | number}}</td><td>{{row.observing | number}}</td><td>{{(rate(row.reached,row.notReached) | number:'1.0-1') ?? '—'}}</td><td>{{row.averageMs===null?'—':((row.averageMs/1000) | number:'1.0-2')}}</td><td>{{row.p95Ms===null?'—':((row.p95Ms/1000) | number:'1.0-2')}}</td></tr>
+    </tbody></table></div>
+    <p class="empty" *ngIf="!filteredRows.length">No eligible single-service entry sessions. Review correlation coverage below.</p>
+    <div class="pagination" *ngIf="filteredRows.length"><button [disabled]="page===0" (click)="page=page-1">Previous</button><span>Page {{page+1}} of {{pageCount}}</span><button [disabled]="page+1>=pageCount" (click)="page=page+1">Next</button></div>
+    <details open><summary>Session correlation coverage</summary>
+      <div class="table-scroll"><table><thead><tr><th>Classification</th><th>Identifiable sessions</th><th>Events</th></tr></thead><tbody><tr *ngFor="let row of quality"><td>{{row.label}}</td><td>{{row.label.endsWith('MISSING_SESSION')?'—':(row.sessions | number)}}</td><td>{{row.events | number}}</td></tr></tbody></table></div>
+      <p class="note">TARGET_MISSING_SESSION counts target events only; other rows describe entry events. Missing-session event counts cannot be converted into distinct sessions. Elapsed time is observed navigation time, not API latency.</p>
+    </details>
+  </ng-container>
+</section>

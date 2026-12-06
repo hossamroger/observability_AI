@@ -2,7 +2,7 @@ import { Injectable } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { Observable, catchError, defer, finalize, of, shareReplay, switchMap, tap, throwError, timeout, timer } from 'rxjs';
 import { cooldownDelayMs, reportCacheKey } from './report-request-policy';
-import { DashboardOverview, ApplicationRange, MetricObservation, ExplorerReport, JourneyRequest, JourneyReport, ScreenFlowReport, ServiceUsageRequest, ServiceUsageReport, ServiceLifecycleRequest, ServiceLifecycleReport } from './metric.model';
+import { DashboardOverview, ApplicationRange, MetricObservation, ExplorerReport, JourneyRequest, JourneyReport, ScreenFlowReport, ServiceUsageRequest, ServiceUsageReport, ServiceLifecycleRequest, ServiceLifecycleReport, ServiceSessionRequest, ServiceSessionReport } from './metric.model';
 
 @Injectable({ providedIn: 'root' })
 export class DashboardService {
@@ -71,6 +71,10 @@ export class DashboardService {
 
   loadJourney(request: JourneyRequest): Observable<JourneyReport> {
     return this.requestReport(reportCacheKey("application-journey",request),()=>this.http.post<JourneyReport>(`${this.apiPath}/application-journey`,request));
+  }
+
+  loadServiceSessionJourney(request: ServiceSessionRequest): Observable<ServiceSessionReport> {
+    return this.requestReport(reportCacheKey("application-service-session-journey",request),()=>this.http.post<ServiceSessionReport>(`${this.apiPath}/application-service-session-journey`,request));
   }
 
   loadServiceLifecycle(request: ServiceLifecycleRequest): Observable<ServiceLifecycleReport> {

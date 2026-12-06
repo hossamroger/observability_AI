@@ -74,6 +74,18 @@ public class ApplicationRangeService {
         return runReport(connector,resolveWindow(null,from,to,connector.latestAvailableEnd()),-4,null,definition);
     }
 
+    public Map<String,Object> serviceSessionJourney(String from,String to,String platform,String startEvent,String outcomeEvent,String serviceKey,int followupMinutes){
+        BigQueryGa4Connector connector=connectors.getIfAvailable();
+        if(!enabled||connector==null)throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,"On-demand analytics disabled");
+        ae.sharjah.digital.observability.domain.ServiceLifecycleDefinition definition;
+        try{definition=ae.sharjah.digital.observability.domain.ServiceLifecycleDefinition.sessionJourney(platform,startEvent,outcomeEvent,serviceKey,followupMinutes);}
+        catch(IllegalArgumentException invalid){throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Invalid service session journey");}
+        Instant[] window=resolveWindow(null,from,to,connector.latestAvailableEnd());
+        if(Duration.between(window[0],window[1]).compareTo(Duration.ofMinutes(followupMinutes))<=0)
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Reporting window must exceed the follow-up duration");
+        return runReport(connector,window,-5,null,null,definition);
+    }
+
     public Map<String,Object> serviceLifecycle(String from,String to,String platform,String startEvent,String outcomeEvent,String serviceKey,
             String correlationKey,String resultKey,String successValue,String failureValue,String filterKey,String filterValue,int followupMinutes) {
         BigQueryGa4Connector connector=connectors.getIfAvailable();
@@ -143,7 +155,7 @@ public class ApplicationRangeService {
                 response.put("rows",connector.collectServiceLifecycle(window[0],window[1],lifecycle));
                 response.put("platform",lifecycle.platform);response.put("startEvent",lifecycle.startEvent);
                 response.put("serviceKey",lifecycle.serviceKey);response.put("outcomeEvent",lifecycle.outcomeEvent);
-                response.put("followupMinutes",lifecycle.followupMinutes);
+                response.put("followupMinutes",lifecycle.followupMinutes);response.put("correlation",lifecycle.sessionJourney?"SESSION":"TRANSACTION");
                 response.put("generatedAtUtc",Instant.now().toString());
             }else if(usage!=null){
                 response.put("rows",connector.collectServiceUsage(window[0],window[1],usage));
