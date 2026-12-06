@@ -43,6 +43,20 @@ public class DashboardController {
     @org.springframework.beans.factory.annotation.Autowired(required=false)
     private ae.sharjah.digital.observability.connector.DynatraceMetricConnector dynatrace;
 
+    @org.springframework.web.bind.annotation.ExceptionHandler(ae.sharjah.digital.observability.service.AnalyticsReportException.class)
+    public org.springframework.http.ResponseEntity<Map<String,Object>> analyticsError(
+            ae.sharjah.digital.observability.service.AnalyticsReportException failure) {
+        Map<String,Object> body=new LinkedHashMap<>();
+        body.put("code",failure.code);
+        if(failure.reportId!=null)body.put("reportId",failure.reportId);
+        org.springframework.http.ResponseEntity.BodyBuilder response=org.springframework.http.ResponseEntity.status(failure.getStatus());
+        if(failure.retryAfterSeconds!=null){
+            body.put("retryAfterSeconds",failure.retryAfterSeconds);
+            response.header("Retry-After",Long.toString(failure.retryAfterSeconds));
+        }
+        return response.body(body);
+    }
+
     @GetMapping("/service-window")
     public List<MetricObservation> serviceWindow(@org.springframework.web.bind.annotation.RequestParam(defaultValue="5") int minutes) {
         if (minutes != 5 && minutes != 15 && minutes != 30 && minutes != 60)

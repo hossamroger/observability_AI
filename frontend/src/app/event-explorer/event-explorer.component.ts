@@ -3,6 +3,7 @@ import { Component, Input, OnChanges, OnDestroy, SimpleChanges } from '@angular/
 import { FormsModule } from '@angular/forms';
 import { Subscription } from 'rxjs';
 import { DashboardService } from '../dashboard.service';
+import { analyticsErrorMessage } from '../analytics-error';
 import { JourneyBuilderComponent } from '../journey-builder/journey-builder.component';
 import { ScreenFlowComponent } from '../screen-flow/screen-flow.component';
 import { ApplicationRange, ExplorerReport, ExplorerRow, MetricObservation, Platform } from '../metric.model';
@@ -49,9 +50,7 @@ export class EventExplorerComponent implements OnChanges,OnDestroy {
       : {minutes:String(this.period)};
     this.subscription=this.dashboard.loadApplicationExplorer(params).subscribe({
       next:report=>{this.report=report;this.loading=false;this.page=0;this.version='';this.selectedEvent='';},
-      error:err=>{this.loading=false;this.error=err.status===429?'Reporting cooldown: another report is running or the cooldown has not elapsed.'
-        :err.status===503?'On-demand analytics is disabled.'
-        :'Explorer report failed. Try a shorter window; the query byte limit, result size limit or export availability may have been reached.';}
+      error:err=>{this.loading=false;this.error=analyticsErrorMessage(err);}
     });
   }
   decode(label:string):string {return label.startsWith('v_')?label.slice(2):label==='unknown'?'Unknown / excluded label':label;}

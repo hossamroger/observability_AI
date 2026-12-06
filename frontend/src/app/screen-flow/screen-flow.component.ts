@@ -3,6 +3,7 @@ import { Component, Input, OnChanges, OnDestroy, SimpleChanges } from '@angular/
 import { FormsModule } from '@angular/forms';
 import { Subscription } from 'rxjs';
 import { DashboardService } from '../dashboard.service';
+import { analyticsErrorMessage } from '../analytics-error';
 import { ApplicationRange, ExplorerReport, Platform, ScreenFlowReport, ScreenFlowRow } from '../metric.model';
 
 type FlowView='TRANSITION'|'SCREEN'|'ENGAGEMENT';
@@ -49,10 +50,7 @@ export class ScreenFlowComponent implements OnChanges,OnDestroy {
       next:report=>{this.report=report;this.loading=false;this.page=0;this.version='';},
       error:err=>{
         this.loading=false;
-        this.error=err.status===429?'Another analytics report is running or the shared cooldown has not elapsed.'
-          :err.status===503?'On-demand analytics is disabled.'
-          :'Screen flow report failed. Try a shorter period or check the BigQuery reporting logs.';
-      }
+        this.error=analyticsErrorMessage(err);}
     });
   }
   decode(label:string):string{return label.startsWith('v_')?label.slice(2):label==='unknown'?'Unknown / excluded':label;}

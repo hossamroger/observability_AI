@@ -314,7 +314,7 @@ public class BigQueryGa4Connector implements MonitoringConnector {
                 new HttpEntity<>(request, headers), String.class);
         JsonNode root = awaitQueryResult(json.readTree(response), headers);
         if (root.path("errors").size() > 0)
-            throw new BigQueryCollectionException(BigQueryCollectionException.Category.QUERY_ERRORS);
+            throw new BigQueryCollectionException(BigQueryFailureDiagnostics.classifyProviderError(root.path("errors")));
         if (!root.path("jobComplete").asBoolean())
             throw new BigQueryCollectionException(BigQueryCollectionException.Category.QUERY_PENDING);
         if (root.hasNonNull("pageToken"))

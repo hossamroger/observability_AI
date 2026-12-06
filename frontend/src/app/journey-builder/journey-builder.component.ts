@@ -3,6 +3,7 @@ import { FormsModule } from '@angular/forms';
 import { Component, Input, OnChanges, OnDestroy } from '@angular/core';
 import { Subscription } from 'rxjs';
 import { DashboardService } from '../dashboard.service';
+import { analyticsErrorMessage } from '../analytics-error';
 import { ExplorerReport, JourneyReport, JourneyRequest, Platform } from '../metric.model';
 
 interface StageOption { value:string; label:string; }
@@ -106,10 +107,7 @@ export class JourneyBuilderComponent implements OnChanges,OnDestroy {
     this.subscription=this.dashboard.loadJourney({platform:this.platform,correlation:this.correlation,followupMinutes:this.followupMinutes,
       stages:[...this.stages],from:this.discovery.windowStartUtc,to:this.discovery.windowEndUtc}).subscribe({
       next:report=>{this.report=report;this.loading=false;},
-      error:err=>{this.loading=false;this.error=err.status===429?'Another report is running or the shared reporting cooldown has not elapsed. Retry after the cooldown.'
-        :err.status===400?'Invalid stages or reporting window.'
-        :err.status===503?'On-demand analytics is disabled.'
-        :'Journey report failed. Check export availability, query limit and reporting logs.';}
+      error:err=>{this.loading=false;this.error=analyticsErrorMessage(err);}
     });
   }
   percent(value:number,total:number):number|null{return total>0?100*value/total:null;}
