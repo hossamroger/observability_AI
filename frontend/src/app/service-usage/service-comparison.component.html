@@ -1,0 +1,41 @@
+<section class="usage">
+  <header><h3>Cross-platform service comparison</h3><small>Same discovery window · catalog-mapped events only</small></header>
+  <p class="note">Select equivalent business event definitions for each platform. Each Load runs one explicit report, subject to the existing shared cooldown. No background queries.</p>
+  <p class="note" *ngIf="!catalog.length">Import a verified service catalog above to enable comparison.</p>
+  <ng-container *ngIf="catalog.length">
+    <button type="button" *ngIf="canReuse" (click)="reuse()">Use current service usage report</button>
+    <div class="comparison-controls">
+      <div *ngFor="let platform of platforms">
+        <strong>{{platform}}</strong>
+        <select [ngModel]="selection[platform]" (ngModelChange)="choose(platform,$event)" [disabled]="!!loading">
+          <option value="">Select mapped event / parameter</option>
+          <option *ngFor="let option of options(platform)" [value]="option.value">{{option.label}}</option>
+        </select>
+        <button type="button" class="primary" (click)="load(platform)" [disabled]="!!loading||!selection[platform]">{{loading===platform?'Loading…':reports[platform]?'Reload report':'Load report'}}</button>
+        <small *ngIf="reports[platform]">Loaded · {{reports[platform]?.generatedAtUtc | date:'shortTime'}}</small>
+        <small *ngIf="!options(platform).length">No mapped event/key pair discovered.</small>
+      </div>
+    </div>
+    <p *ngIf="error" class="error" role="alert">{{error}}</p>
+    <ng-container *ngIf="loadedCount">
+      <p class="note">{{discovery.windowStartUtc | date:'medium'}} – {{discovery.windowEndUtc | date:'medium'}}</p>
+      <div class="table-scroll"><table><thead><tr><th>Platform</th><th>Mapped events</th><th>Unmapped events</th><th>Unmapped IDs</th><th>Unsupported / missing / conflicting</th><th>Total events</th></tr></thead><tbody>
+        <ng-container *ngFor="let p of platforms"><tr *ngIf="result.coverage[p] as coverage">
+          <td>{{p}}</td><td>{{coverage.mapped | number}}</td><td>{{coverage.unmapped | number}}</td><td>{{coverage.unmappedIds | number}}</td><td>{{coverage.unsupported | number}}</td><td>{{coverage.total | number}}</td>
+        </tr></ng-container>
+      </tbody></table></div>
+      <label class="compare-confirm" *ngIf="loadedCount>=2"><input type="checkbox" [(ngModel)]="confirmed"> I confirm the selected event definitions measure equivalent business activity.</label>
+      <p class="note" *ngIf="loadedCount<2">Load at least two platform reports to compare.</p>
+      <p class="note" *ngIf="loadedCount>=2&&!confirmed">Confirm event equivalence before displaying comparative counts.</p>
+      <ng-container *ngIf="loadedCount>=2&&confirmed">
+        <div class="controls"><label>Search services <input type="search" [(ngModel)]="search" (ngModelChange)="page=0"></label></div>
+        <div class="table-scroll"><table><thead><tr><th>Service code</th><th>Service name</th><th>Web events</th><th>Android events</th><th>iOS events</th></tr></thead><tbody>
+          <tr *ngFor="let row of visibleRows"><td>{{row.code}}</td><td>{{row.name}}</td><td>{{(row.counts.WEB | number) ?? '—'}}</td><td>{{(row.counts.ANDROID | number) ?? '—'}}</td><td>{{(row.counts.IOS | number) ?? '—'}}</td></tr>
+        </tbody></table></div>
+        <p *ngIf="!filteredRows.length" class="empty">No matching mapped services.</p>
+        <div class="pagination" *ngIf="filteredRows.length"><button [disabled]="page===0" (click)="page=page-1">Previous</button><span>Page {{page+1}} of {{pageCount}}</span><button [disabled]="page+1>=pageCount" (click)="page=page+1">Next</button></div>
+        <p class="note">A dash means no applicable mapping or report. Zero means no observed events for the supplied aliases in a loaded report, not proof of no service activity. Multiple aliases for a service may be summed only as event counts; distinct users/sessions are not summed. Unmapped identifiers are never merged.</p>
+      </ng-container>
+    </ng-container>
+  </ng-container>
+</section>
