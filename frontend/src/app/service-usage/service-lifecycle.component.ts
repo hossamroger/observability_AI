@@ -6,7 +6,7 @@ import { DashboardService } from '../dashboard.service';
 import { analyticsErrorMessage } from '../analytics-error';
 import { ExplorerReport, Platform, ServiceLifecycleReport, ServiceLifecycleRequest, ServiceLifecycleRow } from '../metric.model';
 import { ServiceAlias } from './service-catalog';
-import { CORRELATION_KEYS, RESULT_KEYS, FILTER_KEYS, EventKeys, LifecyclePair, discoverEvents, discoverPairs, evaluatePair, compatible } from './lifecycle-discovery';
+import { CORRELATION_KEYS, RESULT_KEYS, FILTER_KEYS, EventKeys, LifecyclePair, discoverEvents, discoverPairs, evaluatePair, compatible, isServiceKey } from './lifecycle-discovery';
 
 @Component({
   selector:'app-service-lifecycle',standalone:true,imports:[CommonModule,FormsModule],
@@ -91,7 +91,7 @@ export class ServiceLifecycleComponent implements OnChanges,OnDestroy {
     return (event?.parameters??[]).filter(p=>keys.includes(p.key)).map(p=>p.key+' ('+p.events.toLocaleString()+')').join(', ')||'None observed';
   }
   serviceNames(event:EventKeys|undefined):string{
-    const keys=(event?.parameters??[]).map(p=>p.key).filter(k=>/^(service|workflow|process|bpmn|application)/i.test(k)&&!CORRELATION_KEYS.includes(k)&&!RESULT_KEYS.includes(k));
+    const keys=(event?.parameters??[]).map(p=>p.key).filter(isServiceKey);
     return this.parameterNames(event,keys);
   }
   invalidate():void{this.confirmed=false;this.report=undefined;this.error='';this.page=0;}
