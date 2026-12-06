@@ -1,34 +1,34 @@
 <section class="usage">
-  <header><h3>Service usage analytics</h3><small>BigQuery · selected event and service-code parameter</small></header>
-  <p class="note">Choose a business event and its service identifier from the discovered keys. Only uppercase letter-prefix and numeric-suffix codes (for example, XX-001) are returned. A code-shaped value is not verified against a service catalog.</p>
+  <header><h3>Service usage analytics</h3><small>BigQuery · selected event and service identifier</small></header>
+  <p class="note">Choose a business event and its service identifier from the discovered keys. Supported identifiers are service codes (for example, XX-001) and, for service_id / serviceId only, numeric IDs of up to 12 digits. Integer and matching digit-string values are grouped together. IDs are platform-specific and are not verified against a service catalog.</p>
   <div class="controls">
     <label>Business event <select [ngModel]="event" (ngModelChange)="chooseEvent($event)" [disabled]="loading"><option value="">Select event</option><option *ngFor="let name of events" [value]="name">{{name}}</option></select></label>
     <label>Service identifier parameter <select [ngModel]="key" (ngModelChange)="chooseKey($event)" [disabled]="loading||!event"><option value="">Select parameter</option><option *ngFor="let item of keys" [value]="item.name">{{item.name}} ({{item.events | number}} events)</option></select></label>
     <button type="button" class="primary" [disabled]="!canRun" (click)="load()">{{loading?'Analyzing…':'Analyze service usage'}}</button>
   </div>
   <p class="empty" *ngIf="!events.length">No candidate service, workflow, process, BPMN or application parameter keys were discovered for this platform. Check the tracking definitions or select a different reporting period.</p>
-  <p class="note">Parameter presence in discovery does not establish that its values contain service codes. Only the selected event is measured; there is no cross-event or transaction matching.</p>
+  <p class="note">Parameter presence in discovery does not establish that its values identify services. Only the selected event is measured; there is no cross-event or transaction matching.</p>
   <p *ngIf="error" class="error" role="alert">{{error}}</p>
   <p *ngIf="loading" class="empty" role="status">Loading aggregate service counts…</p>
   <ng-container *ngIf="report as result">
     <p class="note">{{result.windowStartUtc | date:'medium'}} – {{result.windowEndUtc | date:'medium'}} · generated {{result.generatedAtUtc | date:'medium'}} · {{result.event}} / {{result.key}}</p>
     <div class="kpis">
       <div><small>Observed event count</small><strong>{{total?.events | number}}</strong></div>
-      <div><small>Code-shaped events</small><strong>{{count('MATCHED') | number}}</strong></div>
-      <div><small>Distinct observed codes</small><strong>{{serviceRows.length | number}}</strong></div>
-      <div><small>Code coverage</small><strong>{{(share(count('MATCHED')) | number:'1.0-1') ?? '—'}}<ng-container *ngIf="total?.events">%</ng-container></strong></div>
+      <div><small>Supported ID events</small><strong>{{count('MATCHED') | number}}</strong></div>
+      <div><small>Distinct observed IDs</small><strong>{{serviceRows.length | number}}</strong></div>
+      <div><small>Identifier coverage</small><strong>{{(share(count('MATCHED')) | number:'1.0-1') ?? '—'}}<ng-container *ngIf="total?.events">%</ng-container></strong></div>
     </div>
-    <div class="controls"><label>Search service code <input type="search" [(ngModel)]="search" (ngModelChange)="page=0" placeholder="Service code"></label><span class="note">{{filteredRows.length | number}} matching services</span></div>
+    <div class="controls"><label>Search service identifier <input type="search" [(ngModel)]="search" (ngModelChange)="page=0" placeholder="Service ID or code"></label><span class="note">{{filteredRows.length | number}} matching services</span></div>
     <div class="table-scroll"><table><thead><tr>
-      <th><button type="button" (click)="setSort('label')">Service code{{sortMark('label')}}</button></th>
+      <th><button type="button" (click)="setSort('label')">Service ID / code{{sortMark('label')}}</button></th>
       <th><button type="button" (click)="setSort('events')">Events{{sortMark('events')}}</button></th>
-      <th>Share of coded events</th>
+      <th>Share of matched events</th>
       <th><button type="button" (click)="setSort('sessions')">Distinct sessions{{sortMark('sessions')}}</button></th>
       <th><button type="button" (click)="setSort('users')">Observed users{{sortMark('users')}}</button></th>
     </tr></thead><tbody><tr *ngFor="let row of visibleRows">
       <td><strong>{{row.label}}</strong></td><td>{{row.events | number}}</td><td>{{row.events/count('MATCHED')*100 | number:'1.0-1'}}%</td><td>{{row.sessions | number}}</td><td>{{row.users | number}}</td>
     </tr></tbody></table></div>
-    <p class="empty" *ngIf="!filteredRows.length">No matching service codes. Review identifier coverage below.</p>
+    <p class="empty" *ngIf="!filteredRows.length">No matching service identifiers. Review identifier coverage below.</p>
     <div class="pagination" *ngIf="filteredRows.length"><button [disabled]="page===0" (click)="page=page-1">Previous</button><span>Page {{page+1}} of {{pageCount}}</span><button [disabled]="page+1>=pageCount" (click)="page=page+1">Next</button></div>
     <details open><summary>Service identifier coverage</summary>
       <div class="table-scroll"><table><thead><tr><th>Classification</th><th>Events</th><th>Share of selected event</th></tr></thead><tbody><tr *ngFor="let row of qualityRows"><td>{{row.label}}</td><td>{{row.count | number}}</td><td>{{(share(row.count) | number:'1.0-1') ?? '—'}}<ng-container *ngIf="total?.events">%</ng-container></td></tr></tbody></table></div>
