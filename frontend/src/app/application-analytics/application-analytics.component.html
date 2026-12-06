@@ -212,7 +212,7 @@
   </ng-container>
 </section>
 </div>
-<app-event-explorer *ngIf="activeSection === 'screens' || activeSection === 'events' || activeSection === 'journeys'"
+<app-event-explorer *ngIf="activeSection === 'screens' || activeSection === 'events' || activeSection === 'journeys' || activeSection === 'services'"
   [platform]="selectedPlatform" [mode]="activeSection" [range]="rangeReport" [metrics]="selectedMetrics"></app-event-explorer>
 <div class="workspace-section" [hidden]="activeSection !== 'diagnostics'">
 <section class="service-panel technical">
