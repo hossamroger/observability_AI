@@ -5,7 +5,7 @@ import java.util.*;
 
 final class ServiceUsageResultParser {
     private ServiceUsageResultParser(){}
-    static List<Map<String,Object>> parse(JsonNode rows){
+    static List<Map<String,Object>> parse(JsonNode rows,boolean allowNumericId){
         require(rows.isArray());
         if(rows.size()>5000)throw new BigQueryCollectionException(BigQueryCollectionException.Category.PAGINATED_RESULT);
         List<Map<String,Object>> result=new ArrayList<>();
@@ -18,7 +18,7 @@ final class ServiceUsageResultParser {
             require(events>=0&&sessions>=0&&users>=0&&sessions<=events&&users<=events&&keys.add(kind+"|"+label));
             if("TOTAL".equals(kind)){require("ALL".equals(label)&&total<0);total=events;}
             else if("QUALITY".equals(kind)){require(label.matches("MATCHED|MISSING|AMBIGUOUS|UNSUPPORTED")&&events>0);quality+=events;if("MATCHED".equals(label))matched=events;}
-            else if("SERVICE".equals(kind)){require(label.matches("[A-Z]{2,8}-[0-9]{2,6}")&&events>0);services+=events;}
+            else if("SERVICE".equals(kind)){require((label.matches("[A-Z]{2,8}-[0-9]{2,6}")||(allowNumericId&&label.matches("[0-9]{1,12}")))&&events>0);services+=events;}
             else require(false);
             Map<String,Object> item=new LinkedHashMap<>();
             item.put("kind",kind);item.put("label",label);item.put("events",events);item.put("sessions",sessions);item.put("users",users);result.add(item);
