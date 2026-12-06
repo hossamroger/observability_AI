@@ -11,7 +11,7 @@
   <p class="note">Authentication, service submission and other journeys require verified event definitions and correlation keys. Discovery below suggests candidates by name only; it does not establish a funnel or a completion rate.</p>
 </section>
 <section class="panel">
-  <header><h2>{{mode==='screens'?'Screen catalog':mode==='journeys'?'Journey event discovery':'Event explorer'}}</h2><small>On-demand BigQuery report</small></header>
+  <header><h2>{{mode==='screens'?'Screen catalog':mode==='journeys'?'Journey event discovery':mode==='services'?'Service event discovery':'Event explorer'}}</h2><small>On-demand BigQuery report</small></header>
   <div class="controls">
     <label *ngIf="!range">Period <select [ngModel]="period" (ngModelChange)="changePeriod($event)" [disabled]="loading"><option [ngValue]="30">30 minutes</option><option [ngValue]="60">1 hour</option><option [ngValue]="360">6 hours</option><option [ngValue]="1440">24 hours</option><option [ngValue]="10080">7 days</option></select></label>
     <span class="note" *ngIf="range">Uses the selected historical reporting window</span>
@@ -23,6 +23,8 @@
   <p class="empty" *ngIf="!loading&&!report&&!error">Load discovery to inspect the events and screens in this period.</p>
   <ng-container *ngIf="report as result">
     <p class="note">{{result.windowStartUtc | date:'medium'}} – {{result.windowEndUtc | date:'medium'}} · report generated {{result.generatedAtUtc | date:'medium'}}</p>
+    <app-service-usage *ngIf="mode==='services'" [platform]="platform" [discovery]="result"></app-service-usage>
+    <ng-container *ngIf="mode!=='services'">
     <ng-container *ngIf="mode!=='journeys';else journeyCandidates">
       <div class="controls filters">
         <label>Search <input type="search" [(ngModel)]="search" (ngModelChange)="page=0" placeholder="Search names or classes"></label>
@@ -48,6 +50,7 @@
       <p class="empty" *ngIf="!parameters.length">No parameter keys observed.</p>
       <p class="note">Only parameter presence is counted, not values or valid correlation coverage. Keys can overlap.</p>
     </section>
+    </ng-container>
   </ng-container>
 </section>
 
