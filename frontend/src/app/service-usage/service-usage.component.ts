@@ -54,7 +54,7 @@ export class ServiceUsageComponent implements OnChanges,OnDestroy {
   count(label:string):number{return this.report?.rows.find(r=>r.kind==='QUALITY'&&r.label===label)?.events??0;}
   share(count:number):number|null{return this.total&&this.total.events>0?count*100/this.total.events:null;}
   get qualityRows(){return [
-    {label:'Code-shaped value',count:this.count('MATCHED')},
+    {label:'Supported identifier format',count:this.count('MATCHED')},
     {label:'Missing / blank',count:this.count('MISSING')},
     {label:'Unsupported value format',count:this.count('UNSUPPORTED')},
     {label:'Conflicting values',count:this.count('AMBIGUOUS')}
