@@ -65,6 +65,20 @@ public class ApplicationRangeService {
         return runReport(connector,resolveWindow(minutes,from,to,connector.latestAvailableEnd()),-3);
     }
 
+    public Map<String,Object> serviceUsageHistory(String platform,String event,String key,String identifier,String from,String to){
+        BigQueryGa4Connector connector=connectors.getIfAvailable();
+        if(!enabled||connector==null)throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,"On-demand analytics disabled");
+        Instant[] window=resolveWindow(null,from,to,connector.latestAvailableEnd());
+        if(window[0].getNano()%1000!=0||window[1].getNano()%1000!=0)
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Window must have microsecond precision or less");
+        Duration length=Duration.between(window[0],window[1]);
+        int seconds=length.compareTo(Duration.ofHours(6))<=0?300:length.compareTo(Duration.ofDays(1))<=0?900:3600;
+        ae.sharjah.digital.observability.domain.ServiceUsageDefinition definition;
+        try{definition=ae.sharjah.digital.observability.domain.ServiceUsageDefinition.history(platform,event,key,identifier,seconds);}
+        catch(IllegalArgumentException invalid){throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Invalid service history definition");}
+        return runReport(connector,window,-6,null,definition);
+    }
+
     public Map<String,Object> serviceUsage(String platform,String event,String key,String from,String to) {
         BigQueryGa4Connector connector=connectors.getIfAvailable();
         if(!enabled||connector==null)throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,"On-demand analytics disabled");
@@ -160,6 +174,10 @@ public class ApplicationRangeService {
             }else if(usage!=null){
                 response.put("rows",connector.collectServiceUsage(window[0],window[1],usage));
                 response.put("platform",usage.platform);response.put("event",usage.event);response.put("key",usage.key);
+                if(usage.isHistory()){
+                    response.put("identifier",usage.historyIdentifier);
+                    response.put("bucketSeconds",usage.historyBucketSeconds);
+                }
                 response.put("generatedAtUtc",Instant.now().toString());
             }else if(journey!=null) {
                 response.put("rows",connector.collectJourney(window[0],window[1],journey));
