@@ -1,21 +1,37 @@
 <section class="usage">
   <header><h3>Service transaction lifecycle</h3><small>Observed transaction identifiers · configurable start and outcome events</small></header>
   <p class="note">Choose a verified initiation event, an outcome event and their common service and transaction identifier keys. A step-level success is not necessarily a completed business transaction. The selected result values and optional action filter must reflect the intended outcome. Nothing is inferred from event names alone.</p>
+  <p class="note"><strong>{{compatiblePairs.length | number}}</strong> structurally compatible ordered event pairs in {{platform}} discovery. Compatibility is based on parameter presence, not verified transaction semantics or matching values.</p>
+  <label class="compare-confirm"><input type="checkbox" [ngModel]="compatibleOnly" (ngModelChange)="changeCompatibility($event)" [disabled]="loading"> Show only structurally compatible events</label>
+  <p class="note" *ngIf="!compatiblePairs.length">No compatible lifecycle pair was discovered in this window. Try a longer discovery period or inspect all events. For click-to-payment navigation, use Journeys with session correlation; it is not a transaction success rate.</p>
   <div class="controls">
-    <label>Initiation event <select [(ngModel)]="startEvent" (ngModelChange)="resetDefinition()" [disabled]="loading"><option value="">Select event</option><option *ngFor="let e of events" [value]="e">{{e}}</option></select></label>
-    <label>Outcome event <select [(ngModel)]="outcomeEvent" (ngModelChange)="resetDefinition()" [disabled]="loading"><option value="">Select event</option><option *ngFor="let e of events" [value]="e">{{e}}</option></select></label>
-    <label>Common service identifier <select [(ngModel)]="serviceKey" (ngModelChange)="invalidate()" [disabled]="loading"><option value="">Select key</option><option *ngFor="let k of serviceOptions" [value]="k">{{k}}</option></select></label>
-    <label>Common transaction identifier <select [(ngModel)]="correlationKey" (ngModelChange)="invalidate()" [disabled]="loading"><option value="">Select key</option><option *ngFor="let k of correlationOptions" [value]="k">{{k}}</option></select></label>
-    <label>Outcome result key <select [(ngModel)]="resultKey" (ngModelChange)="invalidate()" [disabled]="loading"><option value="">Select key</option><option *ngFor="let k of resultOptions" [value]="k">{{k}}</option></select></label>
+    <label *ngIf="suggestedPairs.length">Compatible pair shortcut <select [ngModel]="selectedPair" (ngModelChange)="choosePair($event)" [disabled]="loading"><option value="">Select a candidate pair</option><option *ngFor="let p of suggestedPairs" [value]="p.start+'|'+p.outcome">{{p.start}} → {{p.outcome}}</option></select></label>
+  </div>
+  <p class="note" *ngIf="compatiblePairs.length>50">Shortcut shows the first 50 pairs. Use the individual event selectors to access all compatible pairs.</p>
+  <div class="controls">
+    <label>Initiation event <select [ngModel]="startEvent" (ngModelChange)="chooseStart($event)" [disabled]="loading"><option value="">Select event</option><option *ngFor="let e of startOptions" [value]="e">{{e}}</option></select></label>
+    <label>Outcome event <select [ngModel]="outcomeEvent" (ngModelChange)="chooseOutcome($event)" [disabled]="loading||!startEvent"><option value="">Select event</option><option *ngFor="let e of outcomeOptions" [value]="e">{{e}}</option></select></label>
+    <label>Common service identifier <select [(ngModel)]="serviceKey" (ngModelChange)="invalidate()" [disabled]="loading||!serviceOptions.length"><option value="">{{serviceOptions.length?'Select key':'No compatible key'}}</option><option *ngFor="let k of serviceOptions" [value]="k">{{k}}</option></select></label>
+    <label>Common transaction identifier <select [(ngModel)]="correlationKey" (ngModelChange)="invalidate()" [disabled]="loading||!correlationOptions.length"><option value="">{{correlationOptions.length?'Select key':'No compatible key'}}</option><option *ngFor="let k of correlationOptions" [value]="k">{{k}}</option></select></label>
+    <label>Outcome result key <select [(ngModel)]="resultKey" (ngModelChange)="invalidate()" [disabled]="loading||!resultOptions.length"><option value="">{{resultOptions.length?'Select key':'No compatible key'}}</option><option *ngFor="let k of resultOptions" [value]="k">{{k}}</option></select></label>
     <label>Success value <input [(ngModel)]="successValue" (ngModelChange)="invalidate()" maxlength="64" placeholder="e.g. success" [disabled]="loading"></label>
     <label>Failure value <input [(ngModel)]="failureValue" (ngModelChange)="invalidate()" maxlength="64" placeholder="e.g. failed" [disabled]="loading"></label>
     <label>Outcome filter (optional) <select [(ngModel)]="filterKey" (ngModelChange)="changeFilter()" [disabled]="loading"><option value="">No additional filter</option><option *ngFor="let k of filterOptions" [value]="k">{{k}}</option></select></label>
     <label *ngIf="filterKey">Filter value <input [(ngModel)]="filterValue" (ngModelChange)="invalidate()" maxlength="64" [disabled]="loading"></label>
     <label>Follow-up <select [(ngModel)]="followupMinutes" (ngModelChange)="invalidate()" [disabled]="loading"><option *ngFor="let n of [5,15,30,60]" [ngValue]="n">{{n}} minutes</option></select></label>
   </div>
-  <p class="note" *ngIf="startEvent&&outcomeEvent&&(!serviceOptions.length||!correlationOptions.length||!resultOptions.length)">Required keys are not present in both selected event definitions (result key is required on outcome only). Choose other events or check instrumentation.</p>
+  <details *ngIf="startEvent||outcomeEvent" open>
+    <summary>Identifier compatibility · parameter event counts</summary>
+    <div class="table-scroll"><table><thead><tr><th>Requirement</th><th>Initiation event</th><th>Outcome event</th><th>Compatible keys</th></tr></thead><tbody>
+      <tr><td>Service identifier</td><td>{{serviceNames(startDefinition)}}</td><td>{{serviceNames(outcomeDefinition)}}</td><td>{{serviceOptions.join(', ')||'None'}}</td></tr>
+      <tr><td>Transaction identifier</td><td>{{parameterNames(startDefinition,correlationKeys)}}</td><td>{{parameterNames(outcomeDefinition,correlationKeys)}}</td><td>{{correlationOptions.join(', ')||'None'}}</td></tr>
+      <tr><td>Result key</td><td>Not required</td><td>{{parameterNames(outcomeDefinition,resultKeys)}}</td><td>{{resultOptions.join(', ')||'None'}}</td></tr>
+    </tbody></table></div>
+    <p class="note">Counts indicate events containing the parameter, not valid or matching identifiers. Success/failure values must be verified separately against instrumentation; HTTP status codes are not assumed.</p>
+  </details>
+  <p class="error" *ngIf="startEvent&&outcomeEvent&&!pairCompatible">This pair cannot support the current strict transaction lifecycle report. Select a compatible pair, or use session-based Journeys for navigation analysis.</p>
   <p class="note" *ngIf="!enoughWindow">Select a discovery period longer than the follow-up duration.</p>
-  <label class="compare-confirm"><input type="checkbox" [(ngModel)]="confirmed" [disabled]="loading"> I verified that the transaction identifier is unique per transaction on this platform, that the service key is stable, and that these event/result definitions measure the intended lifecycle.</label>
+  <label class="compare-confirm"><input type="checkbox" [(ngModel)]="confirmed" [disabled]="loading||!pairCompatible"> I verified that the transaction identifier is unique per transaction on this platform, that the service key is stable, and that these event/result definitions measure the intended lifecycle.</label>
   <button type="button" class="primary" (click)="load()" [disabled]="!canRun">{{loading?'Analyzing…':'Analyze lifecycle'}}</button>
   <p class="note">One first observed initiation per transaction ID and service in the window. Latest selected outcome within the follow-up is used; tied conflicting signals are unknown. IDs linked to more than one service in the scanned events are excluded. No cross-platform or cross-window matching.</p>
   <p class="error" role="alert" *ngIf="error">{{error}}</p>
