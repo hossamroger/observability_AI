@@ -6,7 +6,8 @@
     "start": "ng serve --proxy-config proxy.conf.json --host 127.0.0.1",
     "build": "ng build",
     "test:insights": "tsc --strict --skipLibCheck --target ES2022 --module commonjs --outDir out-tsc/insights src/app/application-analytics/reliability-insights.test.ts && node out-tsc/insights/application-analytics/reliability-insights.test.js",
-    "test:report-policy": "tsc --strict --skipLibCheck --target ES2022 --module commonjs --outDir out-tsc/report-policy src/app/report-request-policy.test.ts && node out-tsc/report-policy/report-request-policy.test.js"
+    "test:report-policy": "tsc --strict --skipLibCheck --target ES2022 --module commonjs --outDir out-tsc/report-policy src/app/report-request-policy.test.ts && node out-tsc/report-policy/report-request-policy.test.js",
+    "test:service-catalog": "tsc --strict --skipLibCheck --target ES2022 --module commonjs --outDir out-tsc/service-catalog src/app/service-usage/service-catalog.test.ts && node out-tsc/service-catalog/service-usage/service-catalog.test.js"
   },
   "dependencies": {
     "@angular/common": "~19.2.0",
