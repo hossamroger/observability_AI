@@ -1,12 +1,57 @@
 import { Injectable } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
-import { Observable, timeout } from 'rxjs';
+import { Observable, catchError, defer, finalize, of, shareReplay, switchMap, tap, throwError, timeout, timer } from 'rxjs';
+import { cooldownDelayMs, reportCacheKey } from './report-request-policy';
 import { DashboardOverview, ApplicationRange, MetricObservation, ExplorerReport, JourneyRequest, JourneyReport, ScreenFlowReport } from './metric.model';
 
 @Injectable({ providedIn: 'root' })
 export class DashboardService {
   private readonly apiPath = '/api/v1';
   constructor(private readonly http: HttpClient) {}
+  private readonly reportCache = new Map<string,{value:unknown;expires:number}>();
+  private readonly reportsInFlight = new Map<string,Observable<unknown>>();
+  private waitingKey?: string;
+  reportWaitUntil?: number;
+
+  /** A retry is only allowed when our backend explicitly rejected a request
+   * before starting it. Provider errors and unknown 429 responses are not replayed.
+   * Ref-counting cancels a pending timer when the requesting views are destroyed.
+   */
+  private requestReport<T>(key:string, request:()=>Observable<T>):Observable<T> {
+    return defer(()=>{
+      const cached=this.reportCache.get(key);
+      if(cached&&cached.expires>Date.now())return of(cached.value as T);
+      if(cached)this.reportCache.delete(key);
+      const existing=this.reportsInFlight.get(key);
+      if(existing)return existing as Observable<T>;
+      const releaseWait=()=>{
+        if(this.waitingKey===key){this.waitingKey=undefined;this.reportWaitUntil=undefined;}
+      };
+      const shared=defer(request).pipe(
+        catchError(error=>{
+          const delay=cooldownDelayMs(error);
+          if(delay===null||this.waitingKey!==undefined)return throwError(()=>error);
+          this.waitingKey=key;this.reportWaitUntil=Date.now()+delay;
+          return timer(delay).pipe(switchMap(()=>{
+            releaseWait();
+            return defer(request);
+          }));
+        }),
+        tap(value=>{
+          this.reportCache.set(key,{value,expires:Date.now()+30000});
+          while(this.reportCache.size>10){
+            const oldest=this.reportCache.keys().next().value;
+            if(oldest===undefined)break;
+            this.reportCache.delete(oldest);
+          }
+        }),
+        finalize(()=>{releaseWait();this.reportsInFlight.delete(key);}),
+        shareReplay({bufferSize:1,refCount:true})
+      );
+      this.reportsInFlight.set(key,shared);
+      return shared;
+    });
+  }
 
   loadOverview(): Observable<DashboardOverview> {
     return this.http.get<DashboardOverview>(`${this.apiPath}/overview`, {params: {includeServiceMetrics: false}}).pipe(timeout(20000));
@@ -21,23 +66,23 @@ export class DashboardService {
   }
 
   loadApplicationRange(params: Record<string,string>): Observable<ApplicationRange> {
-    return this.http.post<ApplicationRange>(`${this.apiPath}/application-range`, null, {params});
+    return this.requestReport(reportCacheKey("application-range",params),()=>this.http.post<ApplicationRange>(`${this.apiPath}/application-range`, null, {params}));
   }
 
   loadJourney(request: JourneyRequest): Observable<JourneyReport> {
-    return this.http.post<JourneyReport>(`${this.apiPath}/application-journey`,request);
+    return this.requestReport(reportCacheKey("application-journey",request),()=>this.http.post<JourneyReport>(`${this.apiPath}/application-journey`,request));
   }
 
   loadScreenFlow(params: Record<string,string>): Observable<ScreenFlowReport> {
-    return this.http.post<ScreenFlowReport>(`${this.apiPath}/application-screen-flow`,null,{params});
+    return this.requestReport(reportCacheKey("application-screen-flow",params),()=>this.http.post<ScreenFlowReport>(`${this.apiPath}/application-screen-flow`,null,{params}));
   }
 
   loadApplicationExplorer(params: Record<string,string>): Observable<ExplorerReport> {
-    return this.http.post<ExplorerReport>(`${this.apiPath}/application-explorer`,null,{params});
+    return this.requestReport(reportCacheKey("application-explorer",params),()=>this.http.post<ExplorerReport>(`${this.apiPath}/application-explorer`,null,{params}));
   }
 
   loadApplicationSourceHistory(minutes: number): Observable<ApplicationRange> {
-    return this.http.post<ApplicationRange>(`${this.apiPath}/application-source-history`, null, {params: {minutes}});
+    return this.requestReport(reportCacheKey("application-source-history",{minutes}),()=>this.http.post<ApplicationRange>(`${this.apiPath}/application-source-history`, null, {params: {minutes}}));
   }
 
   loadApplicationHistory(platform: string, metric: string, minutes: number): Observable<MetricObservation[]> {
