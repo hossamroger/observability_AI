@@ -8,11 +8,12 @@ import { ExplorerReport, Platform, ServiceUsageReport, ServiceUsageRow } from '.
 
 import { aliasIndex, CATALOG_TEMPLATE, findAlias, parseCatalog, ServiceAlias } from './service-catalog';
 import { ServiceComparisonComponent } from './service-comparison.component';
+import { ServiceLifecycleComponent } from './service-lifecycle.component';
 import { CatalogSnapshot, ServiceCatalogApi } from './service-catalog.api';
 
 type SortKey='label'|'events'|'sessions'|'users';
 @Component({
-  selector:'app-service-usage',standalone:true,imports:[CommonModule,FormsModule,ServiceComparisonComponent],
+  selector:'app-service-usage',standalone:true,imports:[CommonModule,FormsModule,ServiceComparisonComponent,ServiceLifecycleComponent],
   templateUrl:'./service-usage.component.html',styleUrls:['../event-explorer/event-explorer.component.css','./service-usage.component.css']
 })
 export class ServiceUsageComponent implements OnInit,OnChanges,OnDestroy {

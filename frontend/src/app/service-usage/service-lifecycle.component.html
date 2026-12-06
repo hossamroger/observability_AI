@@ -1,0 +1,47 @@
+<section class="usage">
+  <header><h3>Service transaction lifecycle</h3><small>Observed transaction identifiers · configurable start and outcome events</small></header>
+  <p class="note">Choose a verified initiation event, an outcome event and their common service and transaction identifier keys. A step-level success is not necessarily a completed business transaction. The selected result values and optional action filter must reflect the intended outcome. Nothing is inferred from event names alone.</p>
+  <div class="controls">
+    <label>Initiation event <select [(ngModel)]="startEvent" (ngModelChange)="resetDefinition()" [disabled]="loading"><option value="">Select event</option><option *ngFor="let e of events" [value]="e">{{e}}</option></select></label>
+    <label>Outcome event <select [(ngModel)]="outcomeEvent" (ngModelChange)="resetDefinition()" [disabled]="loading"><option value="">Select event</option><option *ngFor="let e of events" [value]="e">{{e}}</option></select></label>
+    <label>Common service identifier <select [(ngModel)]="serviceKey" (ngModelChange)="invalidate()" [disabled]="loading"><option value="">Select key</option><option *ngFor="let k of serviceOptions" [value]="k">{{k}}</option></select></label>
+    <label>Common transaction identifier <select [(ngModel)]="correlationKey" (ngModelChange)="invalidate()" [disabled]="loading"><option value="">Select key</option><option *ngFor="let k of correlationOptions" [value]="k">{{k}}</option></select></label>
+    <label>Outcome result key <select [(ngModel)]="resultKey" (ngModelChange)="invalidate()" [disabled]="loading"><option value="">Select key</option><option *ngFor="let k of resultOptions" [value]="k">{{k}}</option></select></label>
+    <label>Success value <input [(ngModel)]="successValue" (ngModelChange)="invalidate()" maxlength="64" placeholder="e.g. success" [disabled]="loading"></label>
+    <label>Failure value <input [(ngModel)]="failureValue" (ngModelChange)="invalidate()" maxlength="64" placeholder="e.g. failed" [disabled]="loading"></label>
+    <label>Outcome filter (optional) <select [(ngModel)]="filterKey" (ngModelChange)="changeFilter()" [disabled]="loading"><option value="">No additional filter</option><option *ngFor="let k of filterOptions" [value]="k">{{k}}</option></select></label>
+    <label *ngIf="filterKey">Filter value <input [(ngModel)]="filterValue" (ngModelChange)="invalidate()" maxlength="64" [disabled]="loading"></label>
+    <label>Follow-up <select [(ngModel)]="followupMinutes" (ngModelChange)="invalidate()" [disabled]="loading"><option *ngFor="let n of [5,15,30,60]" [ngValue]="n">{{n}} minutes</option></select></label>
+  </div>
+  <p class="note" *ngIf="startEvent&&outcomeEvent&&(!serviceOptions.length||!correlationOptions.length||!resultOptions.length)">Required keys are not present in both selected event definitions (result key is required on outcome only). Choose other events or check instrumentation.</p>
+  <p class="note" *ngIf="!enoughWindow">Select a discovery period longer than the follow-up duration.</p>
+  <label class="compare-confirm"><input type="checkbox" [(ngModel)]="confirmed" [disabled]="loading"> I verified that the transaction identifier is unique per transaction on this platform, that the service key is stable, and that these event/result definitions measure the intended lifecycle.</label>
+  <button type="button" class="primary" (click)="load()" [disabled]="!canRun">{{loading?'Analyzing…':'Analyze lifecycle'}}</button>
+  <p class="note">One first observed initiation per transaction ID and service in the window. Latest selected outcome within the follow-up is used; tied conflicting signals are unknown. IDs linked to more than one service in the scanned events are excluded. No cross-platform or cross-window matching.</p>
+  <p class="error" role="alert" *ngIf="error">{{error}}</p>
+  <p class="empty" role="status" *ngIf="loading">Loading correlated lifecycle observations…</p>
+  <ng-container *ngIf="report as r">
+    <p class="note">{{r.windowStartUtc | date:'medium'}} – {{r.windowEndUtc | date:'medium'}} · {{r.followupMinutes}} min follow-up · generated {{r.generatedAtUtc | date:'medium'}}</p>
+    <div class="kpis">
+      <div><small>Observed initiations (unique IDs)</small><strong>{{total('transactions') | number}}</strong></div>
+      <div><small>Observed success</small><strong>{{total('successes') | number}}</strong></div>
+      <div><small>Observed failure</small><strong>{{total('failures') | number}}</strong></div>
+      <div><small>No outcome observed</small><strong>{{total('noOutcome') | number}}</strong></div>
+      <div><small>Unknown / ambiguous</small><strong>{{total('unknownOutcome') | number}}</strong></div>
+      <div><small>Still in follow-up</small><strong>{{total('observing') | number}}</strong></div>
+      <div><small>Success among classified outcomes</small><strong>{{(classifiedRate | number:'1.0-1') ?? '—'}}<ng-container *ngIf="classifiedRate!==null">%</ng-container></strong></div>
+      <div><small>Success share of mature cohort</small><strong>{{(successShare | number:'1.0-1') ?? '—'}}<ng-container *ngIf="successShare!==null">%</ng-container></strong></div>
+    </div>
+    <p class="note">Mature cohort: {{mature | number}} · Repeated eligible initiation events: {{repeatedStarts | number}} · Excluded initiation events: {{excludedStarts | number}}. No observed outcome does not prove a pending or failed transaction. Recent initiations are excluded from outcome rates until their full follow-up has elapsed.</p>
+    <div class="controls"><label>Search service <input type="search" [(ngModel)]="search" (ngModelChange)="page=0" placeholder="ID, code or name"></label></div>
+    <div class="table-scroll"><table><thead><tr><th>Service ID</th><th>Service code / name</th><th>Initiated IDs</th><th>Success</th><th>Failure</th><th>No outcome</th><th>Unknown</th><th>Observing</th><th>Classified success %</th><th>Success duration P95 (s)</th></tr></thead><tbody>
+      <tr *ngFor="let row of visibleRows"><td>{{row.label}}</td><td>{{alias(row)?.serviceCode ?? '—'}} · {{alias(row)?.serviceName ?? 'Unmapped'}}</td><td>{{row.transactions | number}}</td><td>{{row.successes | number}}</td><td>{{row.failures | number}}</td><td>{{row.noOutcome | number}}</td><td>{{row.unknownOutcome | number}}</td><td>{{row.observing | number}}</td><td>{{(rowRate(row) | number:'1.0-1') ?? '—'}}</td><td>{{row.p95Ms===null?'—':((row.p95Ms/1000) | number:'1.0-2')}}<small *ngIf="row.samples"> (n={{row.samples | number}})</small></td></tr>
+    </tbody></table></div>
+    <p class="empty" *ngIf="!filteredRows.length">No eligible matching initiation IDs. Review correlation quality.</p>
+    <div class="pagination" *ngIf="filteredRows.length"><button [disabled]="page===0" (click)="page=page-1">Previous</button><span>Page {{page+1}} of {{pageCount}}</span><button [disabled]="page+1>=pageCount" (click)="page=page+1">Next</button></div>
+    <details open><summary>Correlation quality (event counts)</summary>
+      <div class="table-scroll"><table><thead><tr><th>Classification</th><th>Events</th></tr></thead><tbody><tr *ngFor="let row of quality"><td>{{row.label}}</td><td>{{row.events | number}}</td></tr></tbody></table></div>
+      <p class="note">Eligible outcome events may precede initiation or belong to a different observation window; they are not necessarily matched. Durations are observed elapsed event time, not API latency. No raw transaction identifiers or parameter values are returned.</p>
+    </details>
+  </ng-container>
+</section>
