@@ -5,7 +5,7 @@ import { HttpClient } from '@angular/common/http';
 import { Subscription } from 'rxjs';
 interface RumApp {id:string;name:string;type:string;}
 interface RumMetric {id:string;name:string;unit:string;aggregations:string[];defaultAggregation?:{type:string};dimensions?:{key:string;name:string}[];}
-interface RumDescriptor {metricId:string;unit:string;aggregationTypes:string[];dimensionDefinitions:{key:string;name:string}[];}
+interface RumDescriptor {defaultAggregation?:{type:string};transformations?:string[];metricId:string;unit:string;aggregationTypes:string[];dimensionDefinitions:{key:string;name:string}[];}
 interface RumDiscovery {applications:RumApp[];metrics:RumMetric[];generatedAtUtc:string;}
 interface RumRow { selector:string;metric:string;dimensions:(string|null)[];value:number|null; }
 interface RumReport {application?:string;unit?:string;platform:string;windowStartUtc:string;windowEndUtc:string;generatedAtUtc:string;successfulSelectors:number;configuredSelectors:number;failures:string[];rows:RumRow[];}
@@ -26,7 +26,7 @@ interface RumReport {application?:string;unit?:string;platform:string;windowStar
           <p *ngIf="platform!=='WEB'">Confirm the mobile application and OS independently; a mobile entity can contain both operating systems.</p>
           <p>Mapping is saved in this browser and used for scoped reports. Confirm that the selected application belongs to the intended environment.</p>
           <label>Search metrics <input type="search" [(ngModel)]="metricSearch" placeholder="Crash, action, Apdex…"></label>
-          <p>{{filteredMetrics.length}} matching descriptors · first 100 shown</p>
+          <p>{{filteredMetrics.length}} platform-compatible candidates · first 100 shown</p>
           <div class="table-scroll"><table><thead><tr><th>Metric / ID</th><th>Unit</th><th>Aggregations</th><th>Dimensions</th></tr></thead><tbody>
             <tr *ngFor="let m of filteredMetrics.slice(0,100)"><td><button type="button" (click)="selectMetric(m.id)" [disabled]="loading||descriptorLoading">{{m.name}}</button><br><small>{{m.id}}</small></td><td>{{m.unit}}</td><td>{{(m.aggregations||[]).join(', ')}}</td><td><div *ngFor="let dim of m.dimensions || []">{{dim.key}}</div><small *ngIf="!m.dimensions?.length">Open metric to inspect</small></td></tr>
           </tbody></table></div>
@@ -37,8 +37,8 @@ interface RumReport {application?:string;unit?:string;platform:string;windowStar
         <h3>{{d.metricId}}</h3><p>Unit: {{d.unit}} · Dimensions: {{dimensionNames}}</p>
         <label>Aggregation <select [(ngModel)]="aggregation" (ngModelChange)="reset()" [disabled]="loading"><option value="">Select aggregation</option><option *ngFor="let a of aggregations" [value]="a">{{a}}</option></select></label>
         <label *ngIf="platform!=='WEB'">OS dimension <select [(ngModel)]="osKey" (ngModelChange)="reset()" [disabled]="loading"><option value="">Select OS dimension</option><option *ngFor="let d of osDimensions" [value]="d.key">{{d.key}}</option></select></label>
-        <p *ngIf="platform!=='WEB'">OS filter value: {{osValue}} (must match the value stored by Dynatrace).</p>
-        <p *ngIf="!canScope">Select an application, supported aggregation and, for mobile, an OS dimension. Metrics without the required dimensions cannot be queried here.</p>
+        <p *ngIf="platform!=='WEB'">OS filter: {{osValue}} · {{osKey==='dt.entity.os'?'resolved by Dynatrace OS entity name':'literal dimension value; verify with the tenant'}}.</p>
+        <p *ngIf="!canScope">{{scopeProblem}}</p>
       </div>
       <label>Reporting window <select [(ngModel)]="minutes" (ngModelChange)="reset()" [disabled]="loading"><option *ngFor="let n of [5,15,30,60]" [ngValue]="n">{{n}} minutes</option></select></label>
       <button type="button" (click)="load()" [disabled]="loading||!canScope">{{loading?'Loading…':'Load scoped RUM report'}}</button>
@@ -63,14 +63,27 @@ export class RumComponent implements OnChanges,OnDestroy {
   private descriptorRequest?:Subscription;
   descriptor?:RumDescriptor;descriptorLoading=false;aggregation='';osKey='';
   get osValue():string{return this.platform==='IOS'?'iOS':this.platform==='ANDROID'?'Android':'';}
-  get osDimensions(){return (this.descriptor?.dimensionDefinitions??[]).filter(d=>/^(os|os[ _.-]?type|operating[ _.-]?system|dt\.os\.type)$/i.test(d.key));}
+  get osDimensions(){return (this.descriptor?.dimensionDefinitions??[]).filter(d=>/^(os|os[ _.-]?type|operating[ _.-]?system|dt\.os\.type|dt\.entity\.os)$/i.test(d.key));}
   get dimensionNames():string{return (this.descriptor?.dimensionDefinitions??[]).map(d=>d.key).join(', ')||'None';}
   get aggregations():string[]{return (this.descriptor?.aggregationTypes??[]).flatMap(a=>a==='percentile'?['percentile(50)','percentile(95)','percentile(99)']:['auto','value','avg','min','max','sum','count','median'].includes(a)?[a]:[]);}
-  get canScope():boolean{return !!this.descriptor&&this.applications.some(a=>a.id===this.applicationId)&&this.aggregations.includes(this.aggregation)&&(this.platform==='WEB'||this.osDimensions.some(d=>d.key===this.osKey));}
+  get scopeProblem():string {
+    const d=this.descriptor;
+    if(!d)return 'Select a metric first.';
+    if(!this.applications.some(a=>a.id===this.applicationId))return 'Select an application.';
+    const keys=(d.dimensionDefinitions??[]).map(x=>x.key);
+    if(!keys.some(k=>this.platform==='WEB'?k==='dt.entity.application':['dt.entity.device_application','dt.entity.mobile_application'].includes(k)))return 'This metric has no compatible application dimension.';
+    if(!this.aggregations.includes(this.aggregation))return 'Select a supported aggregation.';
+    if(!(d.transformations??[]).includes('filter'))return 'This metric does not support filtering.';
+    if(this.platform!=='WEB'&&!this.osDimensions.some(x=>x.key===this.osKey))return 'This metric has no supported or selected OS dimension; querying it could mix platforms.';
+    return '';
+  }
+  get canScope():boolean{return !this.scopeProblem;}
+  metricCompatible(id:string):boolean{return this.platform==='WEB'?id.startsWith('builtin:apps.web.'):id.startsWith('builtin:apps.mobile.')||id.startsWith('builtin:apps.other.');}
   selectMetric(metric:string):void{
+    if(!this.metricCompatible(metric))return;
     this.reset();this.descriptorRequest?.unsubscribe();this.descriptor=undefined;this.aggregation='';this.osKey='';this.descriptorLoading=true;
     this.descriptorRequest=this.http.get<RumDescriptor>('/api/v1/rum-descriptor',{params:{metric}}).subscribe({
-      next:d=>{this.descriptor=d;this.descriptorLoading=false;this.aggregation=this.aggregations[0]??'';this.osKey=this.osDimensions.length===1?this.osDimensions[0].key:'';},
+      next:d=>{this.descriptor=d;this.descriptorLoading=false;this.aggregation=this.aggregations.includes(d.defaultAggregation?.type??'')?d.defaultAggregation!.type:(this.aggregations[0]??'');this.osKey=this.osDimensions.length===1?this.osDimensions[0].key:'';},
       error:()=>{this.descriptorLoading=false;this.error='Metric descriptor unavailable.';}
     });
   }
@@ -79,7 +92,7 @@ export class RumComponent implements OnChanges,OnDestroy {
   get applications():RumApp[]{return (this.discovery?.applications??[]).filter(a=>a.type===(this.platform==='WEB'?'APPLICATION':'MOBILE_APPLICATION'));}
   get filteredMetrics():RumMetric[]{
     const q=this.metricSearch.trim().toLowerCase();
-    return (this.discovery?.metrics??[]).filter(m=>(m.id+' '+m.name).toLowerCase().includes(q));
+    return (this.discovery?.metrics??[]).filter(m=>this.metricCompatible(m.id)&&(m.id+' '+m.name).toLowerCase().includes(q));
   }
   discover():void{
     if(this.discovering)return;
