@@ -57,6 +57,13 @@ public class DashboardController {
         return response.body(body);
     }
 
+    @GetMapping("/rum-discovery")
+    public Map<String,Object> rumDiscovery() {
+        if(demoMode||dynatrace==null)
+            throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.SERVICE_UNAVAILABLE);
+        return dynatrace.discoverRum();
+    }
+
     @GetMapping("/rum-window")
     public Map<String,Object> rumWindow(@org.springframework.web.bind.annotation.RequestParam String platform,
             @org.springframework.web.bind.annotation.RequestParam(defaultValue="30") int minutes) {
