@@ -55,8 +55,11 @@ export class ServiceUsageHistoryComponent implements OnChanges,OnDestroy {
   get usageShare():number|null{return this.matchedEvents?100*this.totalEvents/this.matchedEvents:null;}
   share(p:ServiceUsageHistoryPoint):number|null{return p.matchedEvents?100*p.events/p.matchedEvents:null;}
   value(p:ServiceUsageHistoryPoint):number|null{return this.metric==='share'?this.share(p):p[this.metric];}
-  get chartWidth():number{return Math.max(400,this.points.length*7);}
-  get maximum():number{return this.metric==='share'?100:Math.max(1,...this.points.map(p=>this.value(p)??0));}
+  get chartWidth():number{return Math.max(400,this.points.length*76);}
+  get maximum():number{return this.metric==='share'?100:Math.max(4,Math.ceil(Math.max(0,...this.points.map(p=>this.value(p)??0))/4)*4);}
+  get ticks():number[]{return [1,.75,.5,.25,0].map(r=>r*this.maximum);}
+  get snapshotRow(){return this.usage?.rows.find(r=>r.kind==='SERVICE'&&r.label===this.identifier);}
+  get reportLagMinutes():number|null{if(!this.report)return null;const lag=(Date.parse(this.report.generatedAtUtc)-Date.parse(this.report.windowEndUtc))/60000;return Number.isFinite(lag)&&lag>=0?lag:null;}
   barHeight(p:ServiceUsageHistoryPoint):number{return 100*(this.value(p)??0)/this.maximum;}
   get metricLabel():string{return {events:'Observed events',sessions:'Distinct sessions per bucket',users:'Distinct users per bucket',share:'Share of matched events (%)'}[this.metric];}
   tooltip(p:ServiceUsageHistoryPoint):string{
