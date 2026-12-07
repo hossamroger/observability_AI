@@ -282,9 +282,12 @@ public class BigQueryGa4Connector implements MonitoringConnector {
             validate();
             if(!start.isBefore(end)||end.isAfter(latestAvailableEnd())||java.time.Duration.between(start,end).compareTo(java.time.Duration.ofDays(7))>0)
                 throw new IllegalArgumentException("Invalid service usage window");
-            JsonNode root=executeQuery(start,end,-4,null,definition);
-            List<java.util.Map<String,Object>> rows=ServiceUsageResultParser.parse(root.path("rows"),definition.allowsNumericId());
-            LOG.info("event=bigquery_service_usage platform={} rows={} window_start={} window_end={}",definition.platform,rows.size(),start,end);
+            JsonNode root=executeQuery(start,end,definition.isHistory()?-6:-4,null,definition);
+            List<java.util.Map<String,Object>> rows=definition.isHistory()
+                ?ServiceHistoryResultParser.parse(root.path("rows"),start,end,definition.historyBucketSeconds)
+                :ServiceUsageResultParser.parse(root.path("rows"),definition.allowsNumericId());
+            LOG.info("event={} platform={} rows={} window_start={} window_end={}",
+                    definition.isHistory()?"bigquery_service_history":"bigquery_service_usage",definition.platform,rows.size(),start,end);
             return rows;
         }catch(Exception failure){throw new IllegalStateException("BigQuery service usage failed",failure);}
     }
@@ -324,7 +327,7 @@ public class BigQueryGa4Connector implements MonitoringConnector {
             ae.sharjah.digital.observability.domain.JourneyDefinition definition,
             ae.sharjah.digital.observability.domain.ServiceUsageDefinition usage,
             ae.sharjah.digital.observability.domain.ServiceLifecycleDefinition lifecycle) throws Exception {
-        String reportKind=lifecycle!=null?(lifecycle.sessionJourney?"SERVICE_SESSION_JOURNEY":"SERVICE_LIFECYCLE"):usage!=null?"SERVICE_USAGE":definition!=null?"JOURNEY":bucketSeconds==-3?"SCREEN_FLOW":bucketSeconds==-1?"EXPLORER":bucketSeconds>0?"HISTORY":"AGGREGATE";
+        String reportKind=lifecycle!=null?(lifecycle.sessionJourney?"SERVICE_SESSION_JOURNEY":"SERVICE_LIFECYCLE"):usage!=null?(usage.isHistory()?"SERVICE_HISTORY":"SERVICE_USAGE"):definition!=null?"JOURNEY":bucketSeconds==-3?"SCREEN_FLOW":bucketSeconds==-1?"EXPLORER":bucketSeconds>0?"HISTORY":"AGGREGATE";
         BigQueryReadRetry reads=new BigQueryReadRetry(http);
         long started=System.nanoTime();
         String phase="AUTHENTICATION";
@@ -339,7 +342,7 @@ public class BigQueryGa4Connector implements MonitoringConnector {
             tableCount=tables.size();
             phase="QUERY_BUILD";
             ObjectNode request = json.createObjectNode();
-            request.put("query", lifecycle != null ? (lifecycle.sessionJourney ? BigQueryServiceSessionSql.sql(tables) : BigQueryServiceLifecycleSql.sql(tables)) : usage != null ? BigQueryServiceUsageSql.sql(tables) : definition != null ? journeySql(tables,definition) : bucketSeconds == -3 ? screenFlowSql(tables) : bucketSeconds == -1 ? explorerSql(tables) : bucketSeconds == 0 ? sql(tables) : historySql(tables));
+            request.put("query", lifecycle != null ? (lifecycle.sessionJourney ? BigQueryServiceSessionSql.sql(tables) : BigQueryServiceLifecycleSql.sql(tables)) : usage != null ? (usage.isHistory()?BigQueryServiceUsageSql.historySql(tables):BigQueryServiceUsageSql.sql(tables)) : definition != null ? journeySql(tables,definition) : bucketSeconds == -3 ? screenFlowSql(tables) : bucketSeconds == -1 ? explorerSql(tables) : bucketSeconds == 0 ? sql(tables) : historySql(tables));
             request.put("useLegacySql", false);
             request.put("location", location);
             request.put("maximumBytesBilled", Long.toString(maximumBytes));
@@ -365,6 +368,9 @@ public class BigQueryGa4Connector implements MonitoringConnector {
                 .add(param("service_platform","STRING",usage.platform)).add(param("service_event","STRING",usage.event))
                 .add(param("service_key","STRING",usage.key))
                 .add(param("allow_numeric_id","BOOL",Boolean.toString(usage.allowsNumericId())));
+            if(usage!=null&&usage.isHistory())request.withArray("queryParameters")
+                .add(param("service_identifier","STRING",usage.historyIdentifier))
+                .add(param("service_bucket_us","INT64",Long.toString(usage.historyBucketSeconds*1000000L)));
             if(lifecycle!=null)request.withArray("queryParameters")
                 .add(param("service_platform","STRING",lifecycle.platform))
                 .add(param("start_event","STRING",lifecycle.startEvent)).add(param("outcome_event","STRING",lifecycle.outcomeEvent))

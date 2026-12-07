@@ -2,7 +2,7 @@ import { Injectable } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { Observable, catchError, defer, finalize, of, shareReplay, switchMap, tap, throwError, timeout, timer } from 'rxjs';
 import { cooldownDelayMs, reportCacheKey } from './report-request-policy';
-import { DashboardOverview, ApplicationRange, MetricObservation, ExplorerReport, JourneyRequest, JourneyReport, ScreenFlowReport, ServiceUsageRequest, ServiceUsageReport, ServiceLifecycleRequest, ServiceLifecycleReport, ServiceSessionRequest, ServiceSessionReport } from './metric.model';
+import { DashboardOverview, ApplicationRange, MetricObservation, ExplorerReport, JourneyRequest, JourneyReport, ScreenFlowReport, ServiceUsageRequest, ServiceUsageReport, ServiceLifecycleRequest, ServiceLifecycleReport, ServiceSessionRequest, ServiceSessionReport, ServiceUsageHistoryRequest, ServiceUsageHistoryReport } from './metric.model';
 
 @Injectable({ providedIn: 'root' })
 export class DashboardService {
@@ -79,6 +79,10 @@ export class DashboardService {
 
   loadServiceLifecycle(request: ServiceLifecycleRequest): Observable<ServiceLifecycleReport> {
     return this.requestReport(reportCacheKey("application-service-lifecycle",request),()=>this.http.post<ServiceLifecycleReport>(`${this.apiPath}/application-service-lifecycle`,request));
+  }
+
+  loadServiceUsageHistory(request: ServiceUsageHistoryRequest): Observable<ServiceUsageHistoryReport> {
+    return this.requestReport(reportCacheKey("application-service-usage-history",request),()=>this.http.post<ServiceUsageHistoryReport>(`${this.apiPath}/application-service-usage-history`,request));
   }
 
   loadServiceUsage(request: ServiceUsageRequest): Observable<ServiceUsageReport> {
