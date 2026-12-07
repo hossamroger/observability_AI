@@ -22,6 +22,13 @@ class BigQueryServiceLifecycleSqlTest {
         assertNotEquals(definition("example_start","example_end","application_id","success","failed","action_type","submit").cacheKey(),
                 definition("example_start","example_end","application_id","success","failed","action_type","complete").cacheKey());
     }
+    @Test void supportsExplicitPaymentAttemptDefinitions(){
+        ServiceLifecycleDefinition payment=new ServiceLifecycleDefinition("IOS","payment_start","payment_result","service_id",
+            "payment_attempt_id","payment_status","success","failure","payment_method","apple_pay",15);
+        assertEquals("payment_attempt_id",payment.correlationKey);
+        assertEquals("payment_method",payment.filterKey);
+        assertTrue(payment.allowsNumericId());
+    }
     @Test void queryUsesStrictCorrelationAndHalfOpenFollowup(){
         String sql=BigQueryServiceLifecycleSql.sql(Arrays.asList("example.analytics.events_20260101","example.analytics.events_intraday_20260102"));
         assertTrue(sql.contains("platform=@service_platform"));
