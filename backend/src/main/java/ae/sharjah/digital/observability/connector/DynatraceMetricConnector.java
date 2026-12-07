@@ -50,6 +50,68 @@ public class DynatraceMetricConnector implements MonitoringConnector {
         addSelectors(additionalSelectors);
         this.entityCacheSeconds = Math.max(60, entityCacheSeconds);
     }
+    @Value("${monitoring.dynatrace.rum.enabled:false}")
+    private boolean rumEnabled;
+    @Value("${monitoring.dynatrace.rum.web-selectors:}")
+    private String webRumSelectors;
+    @Value("${monitoring.dynatrace.rum.android-selectors:}")
+    private String androidRumSelectors;
+    @Value("${monitoring.dynatrace.rum.ios-selectors:}")
+    private String iosRumSelectors;
+    private final java.util.Map<String, java.util.Map<String,Object>> rumCache = new java.util.HashMap<>();
+    private final java.util.Map<String, Instant> rumCacheEnds = new java.util.HashMap<>();
+    private Instant lastRumAttempt = Instant.EPOCH;
+
+    /** Explicit platform-scoped selectors, one selector per semicolon. No scheduled calls. */
+    public synchronized java.util.Map<String,Object> collectRumWindow(String platform, int minutes) {
+        if (!platform.matches("WEB|ANDROID|IOS") || !java.util.Arrays.asList(5,15,30,60).contains(minutes))
+            throw new IllegalArgumentException("Unsupported RUM window");
+        if (!rumEnabled) throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.SERVICE_UNAVAILABLE, "RUM is disabled");
+        String configured = "WEB".equals(platform) ? webRumSelectors : "ANDROID".equals(platform) ? androidRumSelectors : iosRumSelectors;
+        Set<String> selectors = new LinkedHashSet<>();
+        for (String item : configured.split(";")) if (!item.trim().isEmpty()) selectors.add(item.trim());
+        if (selectors.isEmpty() || selectors.size()>8)
+            throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.SERVICE_UNAVAILABLE,"Configure one to eight RUM selectors for the platform");
+        for(String selector:selectors) if (!selector.startsWith("builtin:apps.") || selector.length()>2000)
+            throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.SERVICE_UNAVAILABLE,"Invalid RUM Classic selector configuration");
+        Instant end=Instant.now().truncatedTo(java.time.temporal.ChronoUnit.MINUTES).minusSeconds(60);
+        Instant start=end.minusSeconds(minutes*60L);
+        String key=platform+"|"+minutes;
+        if(end.equals(rumCacheEnds.get(key))) return rumCache.get(key);
+        Instant now=Instant.now();
+        if(now.isBefore(lastRumAttempt.plusSeconds(30)))
+            throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.TOO_MANY_REQUESTS,"RUM report cooldown");
+        lastRumAttempt=now;
+        HttpHeaders headers=new HttpHeaders();
+        headers.set("Authorization","Api-Token "+token);
+        List<java.util.Map<String,Object>> rows=new ArrayList<>();
+        List<String> failures=new ArrayList<>();
+        int successful=0;
+        for(String selector:selectors){
+            try {
+                UriComponentsBuilder builder=UriComponentsBuilder.fromHttpUrl(baseUrl+"/api/v2/metrics/query")
+                    .queryParam("metricSelector",selector).queryParam("from",start.toEpochMilli())
+                    .queryParam("to",end.toEpochMilli()).queryParam("resolution","Inf");
+                if(managementZoneId!=null&&!managementZoneId.trim().isEmpty())
+                    builder.queryParam("mzSelector","mzId("+managementZoneId.trim()+")");
+                String body=http.exchange(java.net.URI.create(builder.build().encode().toUriString()),HttpMethod.GET,new HttpEntity<Void>(headers),String.class).getBody();
+                rows.addAll(RumMetricResultParser.parse(json.readTree(body),selector));
+                successful++;
+            } catch(Exception error) {
+                String category=error instanceof HttpStatusCodeException?"HTTP_"+((HttpStatusCodeException)error).getRawStatusCode():error.getClass().getSimpleName();
+                failures.add(category);
+                LOG.warn("event=dynatrace_rum_query_failed platform={} category={}",platform,category);
+            }
+        }
+        java.util.Map<String,Object> report=new java.util.LinkedHashMap<>();
+        report.put("platform",platform);report.put("windowStartUtc",start.toString());report.put("windowEndUtc",end.toString());
+        report.put("generatedAtUtc",Instant.now().toString());report.put("successfulSelectors",successful);
+        report.put("configuredSelectors",selectors.size());report.put("failures",failures);report.put("rows",rows);
+        LOG.info("event=dynatrace_rum_report platform={} minutes={} successful={} total={} rows={}",platform,minutes,successful,selectors.size(),rows.size());
+        if(successful==selectors.size()){rumCache.put(key,report);rumCacheEnds.put(key,end);}
+        return report;
+    }
+
     private void addSelectors(String input) {
         // Split only top-level commas, preserving commas inside selector transformations.
         int depth = 0;

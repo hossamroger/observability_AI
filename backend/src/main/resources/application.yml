@@ -49,6 +49,11 @@ monitoring:
     lag-seconds: 120
     home-screen-name: ${BIGQUERY_HOME_SCREEN_NAME:home_page}
   dynatrace:
+    rum:
+      enabled: ${DYNATRACE_RUM_ENABLED:false}
+      web-selectors: '${DYNATRACE_RUM_WEB_SELECTORS:}'
+      android-selectors: '${DYNATRACE_RUM_ANDROID_SELECTORS:}'
+      ios-selectors: '${DYNATRACE_RUM_IOS_SELECTORS:}'
     enabled: false
     connect-timeout-ms: 10000
     read-timeout-ms: 20000

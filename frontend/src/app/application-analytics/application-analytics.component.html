@@ -47,6 +47,7 @@
 <nav class="section-nav" aria-label="Application analytics sections">
   <button type="button" *ngFor="let section of sections" [class.active]="activeSection === section.key" [attr.aria-pressed]="activeSection === section.key" (click)="selectSection(section.key)">{{section.label}}</button>
 </nav>
+<app-rum *ngIf="activeSection === 'rum'" [platform]="selectedPlatform"></app-rum>
 <section class="service-panel insights-panel" [hidden]="activeSection !== 'overview'" *ngIf="insightResult as assessment">
   <div class="section-heading">
     <h2><svg class="section-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg>Reliability insights</h2>

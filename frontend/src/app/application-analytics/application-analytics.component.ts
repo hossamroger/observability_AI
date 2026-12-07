@@ -1,3 +1,4 @@
+import { RumComponent } from './rum.component';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Component, Input, OnChanges, OnDestroy, SimpleChanges } from '@angular/core';
@@ -18,7 +19,7 @@ interface MetricDefinition {
 @Component({
   selector: 'app-application-analytics',
   standalone: true,
-  imports: [CommonModule, FormsModule, EventExplorerComponent],
+  imports: [CommonModule, FormsModule, EventExplorerComponent, RumComponent],
   templateUrl: './application-analytics.component.html',
   styleUrls: ['./application-analytics.component.css']
 })
@@ -104,7 +105,7 @@ export class ApplicationAnalyticsComponent implements OnChanges, OnDestroy {
     const sections = [{key:'overview',label:'Overview'}];
     if (this.isMobile) sections.push({key:'performance',label:'Performance'},{key:'versions',label:'App versions'});
     if (this.isMobile) sections.push({key:'screens',label:'Screens'});
-    sections.push({key:'services',label:'Services'},{key:'journeys',label:'Journeys'},{key:'events',label:'Events'},{key:'trends',label:'Trends'},{key:'diagnostics',label:'Data quality'});
+    sections.push({key:'rum',label:'Dynatrace RUM'},{key:'services',label:'Services'},{key:'journeys',label:'Journeys'},{key:'events',label:'Events'},{key:'trends',label:'Trends'},{key:'diagnostics',label:'Data quality'});
     return sections;
   }
 
