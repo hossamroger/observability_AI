@@ -5,9 +5,10 @@ import { HttpClient } from '@angular/common/http';
 import { Subscription } from 'rxjs';
 interface RumApp {id:string;name:string;type:string;}
 interface RumMetric {id:string;name:string;unit:string;aggregations:string[];defaultAggregation?:{type:string};dimensions?:{key:string;name:string}[];}
+interface RumDescriptor {metricId:string;unit:string;aggregationTypes:string[];dimensionDefinitions:{key:string;name:string}[];}
 interface RumDiscovery {applications:RumApp[];metrics:RumMetric[];generatedAtUtc:string;}
 interface RumRow { selector:string;metric:string;dimensions:(string|null)[];value:number|null; }
-interface RumReport {platform:string;windowStartUtc:string;windowEndUtc:string;generatedAtUtc:string;successfulSelectors:number;configuredSelectors:number;failures:string[];rows:RumRow[];}
+interface RumReport {application?:string;unit?:string;platform:string;windowStartUtc:string;windowEndUtc:string;generatedAtUtc:string;successfulSelectors:number;configuredSelectors:number;failures:string[];rows:RumRow[];}
 @Component({
   selector:'app-rum',standalone:true,imports:[CommonModule,FormsModule],
   template: `
@@ -20,23 +21,31 @@ interface RumReport {platform:string;windowStartUtc:string;windowEndUtc:string;g
         <ng-container *ngIf="discovery as d">
           <p>{{d.applications.length}} applications · {{d.metrics.length}} metric descriptors · {{d.generatedAtUtc | date:'medium'}}</p>
           <label>Application mapping (browser preference)
-            <select [(ngModel)]="applicationId" (ngModelChange)="saveMapping()"><option value="">Select application</option><option *ngFor="let a of applications" [value]="a.id">{{a.name}} ({{a.id}})</option></select>
+            <select [(ngModel)]="applicationId" (ngModelChange)="saveMapping();reset()" [disabled]="loading"><option value="">Select application</option><option *ngFor="let a of applications" [value]="a.id">{{a.name}} ({{a.id}})</option></select>
           </label>
           <p *ngIf="platform!=='WEB'">Confirm the mobile application and OS independently; a mobile entity can contain both operating systems.</p>
-          <p>Mapping is saved in this browser for reference only; it does not change the server report scope. Existing reports still use configured server selectors.</p>
+          <p>Mapping is saved in this browser and used for scoped reports. Confirm that the selected application belongs to the intended environment.</p>
           <label>Search metrics <input type="search" [(ngModel)]="metricSearch" placeholder="Crash, action, Apdex…"></label>
           <p>{{filteredMetrics.length}} matching descriptors · first 100 shown</p>
           <div class="table-scroll"><table><thead><tr><th>Metric / ID</th><th>Unit</th><th>Aggregations</th><th>Dimensions</th></tr></thead><tbody>
-            <tr *ngFor="let m of filteredMetrics.slice(0,100)"><td>{{m.name}}<br><small>{{m.id}}</small></td><td>{{m.unit}}</td><td>{{(m.aggregations||[]).join(', ')}}</td><td><div *ngFor="let dim of m.dimensions || []">{{dim.key}}</div></td></tr>
+            <tr *ngFor="let m of filteredMetrics.slice(0,100)"><td><button type="button" (click)="selectMetric(m.id)" [disabled]="loading||descriptorLoading">{{m.name}}</button><br><small>{{m.id}}</small></td><td>{{m.unit}}</td><td>{{(m.aggregations||[]).join(', ')}}</td><td><div *ngFor="let dim of m.dimensions || []">{{dim.key}}</div><small *ngIf="!m.dimensions?.length">Open metric to inspect</small></td></tr>
           </tbody></table></div>
         </ng-container>
       </div>
+      <p *ngIf="descriptorLoading" role="status">Loading metric descriptor…</p>
+      <div *ngIf="descriptor as d" class="discovery">
+        <h3>{{d.metricId}}</h3><p>Unit: {{d.unit}} · Dimensions: {{dimensionNames}}</p>
+        <label>Aggregation <select [(ngModel)]="aggregation" (ngModelChange)="reset()" [disabled]="loading"><option value="">Select aggregation</option><option *ngFor="let a of aggregations" [value]="a">{{a}}</option></select></label>
+        <label *ngIf="platform!=='WEB'">OS dimension <select [(ngModel)]="osKey" (ngModelChange)="reset()" [disabled]="loading"><option value="">Select OS dimension</option><option *ngFor="let d of osDimensions" [value]="d.key">{{d.key}}</option></select></label>
+        <p *ngIf="platform!=='WEB'">OS filter value: {{osValue}} (must match the value stored by Dynatrace).</p>
+        <p *ngIf="!canScope">Select an application, supported aggregation and, for mobile, an OS dimension. Metrics without the required dimensions cannot be queried here.</p>
+      </div>
       <label>Reporting window <select [(ngModel)]="minutes" (ngModelChange)="reset()" [disabled]="loading"><option *ngFor="let n of [5,15,30,60]" [ngValue]="n">{{n}} minutes</option></select></label>
-      <button type="button" (click)="load()" [disabled]="loading">{{loading?'Loading…':'Load RUM report'}}</button>
+      <button type="button" (click)="load()" [disabled]="loading||!canScope">{{loading?'Loading…':'Load scoped RUM report'}}</button>
       <p role="alert" *ngIf="error">{{error}}</p>
       <ng-container *ngIf="report as r">
         <p>{{r.windowStartUtc | date:'medium'}} – {{r.windowEndUtc | date:'medium'}} · generated {{r.generatedAtUtc | date:'medium'}}</p>
-        <p>Successful selectors: {{r.successfulSelectors}} / {{r.configuredSelectors}} · {{r.rows.length}} series</p>
+        <p>Application: {{r.application}} · Native unit: {{r.unit}}</p><p>Successful selectors: {{r.successfulSelectors}} / {{r.configuredSelectors}} · {{r.rows.length}} series</p>
         <p role="alert" *ngIf="r.failures.length">Incomplete report: {{r.failures.join(', ')}}. Missing metrics are not zero.</p>
         <p *ngIf="!r.rows.length">No aggregate values returned.</p>
         <div class="table-scroll"><table class="service-table"><thead><tr><th>Configured selector / metric</th><th>Dimensions (source order)</th><th>Native value</th></tr></thead><tbody>
@@ -45,12 +54,26 @@ interface RumReport {platform:string;windowStartUtc:string;windowEndUtc:string;g
       </ng-container>
       <p>Platform and application isolation depend on verified server-side selector filters. Do not compare different metric units or sum distinct counts.</p>
     </section>`,
-  styles:[':host{display:block}.service-panel{padding:16px;border:1px solid var(--border);border-radius:8px}.table-scroll{overflow:auto;margin-top:12px}table{width:100%;border-collapse:collapse}td,th{text-align:left;padding:8px;border-bottom:1px solid var(--border);overflow-wrap:anywhere}button{margin-left:8px}.discovery{padding:12px 0;margin-bottom:12px;border-bottom:1px solid var(--border)}']
+  styles:[':host{display:block}.service-panel{padding:16px;border:1px solid var(--border);border-radius:8px}.table-scroll{overflow:auto;margin-top:12px}table{width:100%;border-collapse:collapse}td,th{text-align:left;padding:8px;border-bottom:1px solid var(--border);overflow-wrap:anywhere}button{margin-left:8px;border:1px solid var(--border);border-radius:5px;padding:6px 10px;cursor:pointer}label{display:inline-flex;gap:6px;align-items:center;margin:6px 8px 6px 0}select,input{border:1px solid var(--border);border-radius:5px;padding:6px;max-width:100%}.discovery{padding:12px 0;margin-bottom:12px;border-bottom:1px solid var(--border)}']
 })
 export class RumComponent implements OnChanges,OnDestroy {
   @Input() platform='WEB';
   minutes=30;loading=false;error='';report?:RumReport;
   private request?:Subscription;
+  private descriptorRequest?:Subscription;
+  descriptor?:RumDescriptor;descriptorLoading=false;aggregation='';osKey='';
+  get osValue():string{return this.platform==='IOS'?'iOS':this.platform==='ANDROID'?'Android':'';}
+  get osDimensions(){return (this.descriptor?.dimensionDefinitions??[]).filter(d=>/^(os|os[ _.-]?type|operating[ _.-]?system|dt\.os\.type)$/i.test(d.key));}
+  get dimensionNames():string{return (this.descriptor?.dimensionDefinitions??[]).map(d=>d.key).join(', ')||'None';}
+  get aggregations():string[]{return (this.descriptor?.aggregationTypes??[]).flatMap(a=>a==='percentile'?['percentile(50)','percentile(95)','percentile(99)']:['auto','value','avg','min','max','sum','count','median'].includes(a)?[a]:[]);}
+  get canScope():boolean{return !!this.descriptor&&this.applications.some(a=>a.id===this.applicationId)&&this.aggregations.includes(this.aggregation)&&(this.platform==='WEB'||this.osDimensions.some(d=>d.key===this.osKey));}
+  selectMetric(metric:string):void{
+    this.reset();this.descriptorRequest?.unsubscribe();this.descriptor=undefined;this.aggregation='';this.osKey='';this.descriptorLoading=true;
+    this.descriptorRequest=this.http.get<RumDescriptor>('/api/v1/rum-descriptor',{params:{metric}}).subscribe({
+      next:d=>{this.descriptor=d;this.descriptorLoading=false;this.aggregation=this.aggregations[0]??'';this.osKey=this.osDimensions.length===1?this.osDimensions[0].key:'';},
+      error:()=>{this.descriptorLoading=false;this.error='Metric descriptor unavailable.';}
+    });
+  }
   private discoveryRequest?:Subscription;
   discovery?:RumDiscovery;discovering=false;discoveryError='';applicationId='';metricSearch='';
   get applications():RumApp[]{return (this.discovery?.applications??[]).filter(a=>a.type===(this.platform==='WEB'?'APPLICATION':'MOBILE_APPLICATION'));}
@@ -74,15 +97,15 @@ export class RumComponent implements OnChanges,OnDestroy {
     try{localStorage.setItem('rum.application.'+this.platform,this.applicationId);}catch{}
   }
   constructor(private readonly http:HttpClient){}
-  ngOnChanges():void{this.reset();this.restoreMapping();}
-  ngOnDestroy():void{this.request?.unsubscribe();this.discoveryRequest?.unsubscribe();}
+  ngOnChanges():void{this.reset();this.descriptorRequest?.unsubscribe();this.descriptor=undefined;this.descriptorLoading=false;this.restoreMapping();}
+  ngOnDestroy():void{this.request?.unsubscribe();this.discoveryRequest?.unsubscribe();this.descriptorRequest?.unsubscribe();}
   reset():void{this.request?.unsubscribe();this.loading=false;this.error='';this.report=undefined;}
   load():void{
-    if(this.loading)return;
+    if(this.loading||!this.canScope||!this.descriptor)return;
     this.reset();this.loading=true;
-    this.request=this.http.get<RumReport>('/api/v1/rum-window',{params:{platform:this.platform,minutes:this.minutes}}).subscribe({
+    this.request=this.http.post<RumReport>('/api/v1/rum-scoped-window',{platform:this.platform,minutes:this.minutes,application:this.applicationId,metric:this.descriptor.metricId,aggregation:this.aggregation,osKey:this.platform==='WEB'?'':this.osKey,osValue:this.osValue}).subscribe({
       next:r=>{this.report=r;this.loading=false;},
-      error:e=>{this.loading=false;this.error=e.status===429?'RUM cooldown: try again after 30 seconds.':e.status===503?'RUM disabled or selectors not configured. Check server configuration.':'RUM report unavailable.';}
+      error:e=>{this.loading=false;this.error=e.status===429?'RUM cooldown: try again after 30 seconds.':e.status===503?'RUM reporting is disabled. Enable DYNATRACE_RUM_ENABLED on the server.':e.status===400?'Metric does not support this application/OS scope or aggregation.':'RUM report unavailable.';}
     });
   }
 }
