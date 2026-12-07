@@ -57,6 +57,16 @@ public class DashboardController {
         return response.body(body);
     }
 
+    @GetMapping("/rum-window")
+    public Map<String,Object> rumWindow(@org.springframework.web.bind.annotation.RequestParam String platform,
+            @org.springframework.web.bind.annotation.RequestParam(defaultValue="30") int minutes) {
+        if(!platform.matches("WEB|ANDROID|IOS")||!java.util.Arrays.asList(5,15,30,60).contains(minutes))
+            throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.BAD_REQUEST);
+        if(demoMode||dynatrace==null)
+            throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.SERVICE_UNAVAILABLE);
+        return dynatrace.collectRumWindow(platform,minutes);
+    }
+
     @GetMapping("/service-window")
     public List<MetricObservation> serviceWindow(@org.springframework.web.bind.annotation.RequestParam(defaultValue="5") int minutes) {
         if (minutes != 5 && minutes != 15 && minutes != 30 && minutes != 60)
