@@ -1,8 +1,8 @@
 import { ExplorerRow, Platform } from '../metric.model';
 
-export const CORRELATION_KEYS=['application_id','application_number','transaction_id','request_id'];
-export const RESULT_KEYS=['action_result','application_status','transaction_status','status','result'];
-export const FILTER_KEYS=['action_type','application_step','event_type','step_name'];
+export const CORRELATION_KEYS=['application_id','application_number','transaction_id','request_id','payment_attempt_id','payment_id'];
+export const RESULT_KEYS=['action_result','application_status','transaction_status','payment_status','payment_result','status','result'];
+export const FILTER_KEYS=['action_type','application_step','event_type','step_name','payment_method','payment_type'];
 export const isServiceKey=(key:string)=>/^(service|workflow|process|bpmn|application)[A-Za-z0-9_]{0,55}$/i.test(key)
   &&!CORRELATION_KEYS.includes(key)&&!RESULT_KEYS.includes(key)&&!FILTER_KEYS.includes(key)
   &&!/^service_?name$/i.test(key);
