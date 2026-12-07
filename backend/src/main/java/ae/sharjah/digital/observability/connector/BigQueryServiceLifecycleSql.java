@@ -57,12 +57,14 @@ final class BigQueryServiceLifecycleSql {
             +"COUNTIF(status='SUCCESS') AS successes,COUNTIF(status='FAILURE') AS failures,COUNTIF(status='NO_OUTCOME') AS no_outcome, "
             +"COUNTIF(status IN ('UNKNOWN','AMBIGUOUS')) AS unknown_outcome,COUNTIF(status='OBSERVING') AS observing, "
             +"COUNTIF(status='SUCCESS') AS samples,AVG(IF(status='SUCCESS',elapsed_ms,NULL)) AS avg_ms, "
-            +"APPROX_QUANTILES(IF(status='SUCCESS',elapsed_ms,NULL),100 IGNORE NULLS)[SAFE_OFFSET(95)] AS p95_ms FROM cohort GROUP BY service_id), "
+            +"APPROX_QUANTILES(IF(status='SUCCESS',elapsed_ms,NULL),100 IGNORE NULLS)[SAFE_OFFSET(95)] AS p95_ms, "
+            +"APPROX_QUANTILES(IF(status='SUCCESS',elapsed_ms,NULL),100 IGNORE NULLS)[SAFE_OFFSET(50)] AS p50_ms, "
+            +"APPROX_QUANTILES(IF(status='SUCCESS',elapsed_ms,NULL),100 IGNORE NULLS)[SAFE_OFFSET(99)] AS p99_ms FROM cohort GROUP BY service_id), "
             +"quality_rows AS (SELECT 'QUALITY' AS kind,CONCAT(IF(event_name=@start_event,'START_','OUTCOME_'),quality) AS label, "
             +"0 AS transactions,COUNT(*) AS events,0 AS successes,0 AS failures,0 AS no_outcome,0 AS unknown_outcome,0 AS observing,0 AS samples, "
-            +"CAST(NULL AS FLOAT64) AS avg_ms,CAST(NULL AS FLOAT64) AS p95_ms FROM classified "
+            +"CAST(NULL AS FLOAT64) AS avg_ms,CAST(NULL AS FLOAT64) AS p95_ms, CAST(NULL AS FLOAT64) AS p50_ms, CAST(NULL AS FLOAT64) AS p99_ms FROM classified "
             +"WHERE event_name=@start_event OR outcome_selected GROUP BY label), "
             +"all_rows AS (SELECT * FROM service_rows UNION ALL SELECT * FROM quality_rows) "
-            +"SELECT kind,label,transactions,events,successes,failures,no_outcome,unknown_outcome,observing,samples,avg_ms,p95_ms FROM all_rows ORDER BY kind,label LIMIT 5001";
+            +"SELECT kind,label,transactions,events,successes,failures,no_outcome,unknown_outcome,observing,samples,avg_ms,p95_ms,p50_ms,p99_ms FROM all_rows ORDER BY kind,label LIMIT 5001";
     }
 }
