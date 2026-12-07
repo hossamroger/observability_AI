@@ -64,6 +64,21 @@ public class DashboardController {
         return dynatrace.discoverRum();
     }
 
+    @GetMapping("/rum-descriptor")
+    public com.fasterxml.jackson.databind.JsonNode rumDescriptor(@org.springframework.web.bind.annotation.RequestParam String metric){
+        if(demoMode||dynatrace==null)throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.SERVICE_UNAVAILABLE);
+        return dynatrace.rumDescriptor(metric);
+    }
+    @org.springframework.web.bind.annotation.PostMapping("/rum-scoped-window")
+    public Map<String,Object> scopedRum(@org.springframework.web.bind.annotation.RequestBody RumSelection request){
+        if(demoMode||dynatrace==null)throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.SERVICE_UNAVAILABLE);
+        if(request==null)throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.BAD_REQUEST);
+        return dynatrace.collectScopedRum(request.platform,request.minutes,request.application,request.metric,request.aggregation,request.osKey,request.osValue);
+    }
+    public static final class RumSelection {
+        public String platform,application,metric,aggregation,osKey,osValue;
+        public int minutes;
+    }
     @GetMapping("/rum-window")
     public Map<String,Object> rumWindow(@org.springframework.web.bind.annotation.RequestParam String platform,
             @org.springframework.web.bind.annotation.RequestParam(defaultValue="30") int minutes) {
