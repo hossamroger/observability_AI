@@ -12,7 +12,7 @@ final class ServiceLifecycleResultParser {
         List<Map<String,Object>> result=new ArrayList<>();
         Set<String> keys=new HashSet<>();long eligible=0,startEvents=0;
         for(JsonNode row:rows){
-            JsonNode f=row.path("f");require(f.size()==12);
+            JsonNode f=row.path("f");require(f.size()==14);
             String kind=f.path(0).path("v").asText(),label=f.path(1).path("v").asText();
             require(keys.add(kind+"|"+label));
             String[] fields={"transactions","events","successes","failures","noOutcome","unknownOutcome","observing","samples"};
@@ -29,12 +29,16 @@ final class ServiceLifecycleResultParser {
                 for(int i=0;i<counts.length;i++)if(i!=1)require(counts[i]==0);
                 if("START_ELIGIBLE".equals(label))eligible=counts[1];
             }
-            for(int i=0;i<2;i++){
+            String[] durationFields={"averageMs","p95Ms","p50Ms","p99Ms"};
+            Double[] durations=new Double[4];
+            for(int i=0;i<durationFields.length;i++){
                 JsonNode value=f.path(10+i).path("v");Double ms=null;
                 if(!value.isNull()&&!value.isMissingNode()){ms=Double.parseDouble(value.asText());require(Double.isFinite(ms)&&ms>0&&ms<=followupMinutes*60000L);}
                 require((ms!=null)==(counts[7]>0));
-                item.put(i==0?"averageMs":"p95Ms",ms);
+                durations[i]=ms;
+                item.put(durationFields[i],ms);
             }
+            if(counts[7]>0)require(durations[2]<=durations[1]&&durations[1]<=durations[3]);
             result.add(item);
         }
         require(eligible==startEvents);
