@@ -19,12 +19,12 @@ public final class ServiceLifecycleDefinition {
         ServiceUsageDefinition start=new ServiceUsageDefinition(platform,startEvent,serviceKey);
         new ServiceUsageDefinition(platform,outcomeEvent,serviceKey);
         if(startEvent.equals(outcomeEvent)||!Arrays.asList(5,15,30,60).contains(followupMinutes)
-                ||(!sessionJourney&&(!matches(correlationKey,"application_id|application_number|transaction_id|request_id")
-                ||!matches(resultKey,"action_result|application_status|transaction_status|status|result")
+                ||(!sessionJourney&&(!matches(correlationKey,"application_id|application_number|transaction_id|request_id|payment_attempt_id|payment_id")
+                ||!matches(resultKey,"action_result|application_status|transaction_status|payment_status|payment_result|status|result")
                 ||!token(successValue)||!token(failureValue)||successValue.equalsIgnoreCase(failureValue)
                 ||!Arrays.asList(5,15,30,60).contains(followupMinutes)
                 ||filterKey==null||filterValue==null
-                ||(!filterKey.isEmpty()&&(!matches(filterKey,"action_type|application_step|event_type|step_name")||!token(filterValue)))
+                ||(!filterKey.isEmpty()&&(!matches(filterKey,"action_type|application_step|event_type|step_name|payment_method|payment_type")||!token(filterValue)))
                 ||(filterKey.isEmpty()&&!filterValue.isEmpty())||serviceKey.equals(correlationKey)||serviceKey.equals(resultKey))))
             throw new IllegalArgumentException("Invalid lifecycle definition");
         this.platform=start.platform;this.startEvent=startEvent;this.outcomeEvent=outcomeEvent;this.serviceKey=serviceKey;
