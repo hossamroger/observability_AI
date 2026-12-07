@@ -81,6 +81,44 @@ public class DynatraceMetricConnector implements MonitoringConnector {
         }
     }
 
+    public synchronized JsonNode rumDescriptor(String metric){
+        try{return new RumDiscovery(http,json,baseUrl,token).descriptor(metric);}
+        catch(Exception error){throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.BAD_GATEWAY,"Descriptor unavailable");}
+    }
+
+    public synchronized java.util.Map<String,Object> collectScopedRum(String platform,int minutes,String application,String metric,String aggregation,String osKey,String osValue){
+        if(!rumEnabled)throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.SERVICE_UNAVAILABLE,"RUM disabled");
+        if(platform==null||application==null||metric==null||aggregation==null||osKey==null||osValue==null||
+            !platform.matches("WEB|ANDROID|IOS")||!java.util.Arrays.asList(5,15,30,60).contains(minutes))
+            throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.BAD_REQUEST);
+        if(Instant.now().isBefore(lastRumAttempt.plusSeconds(30)))
+            throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.TOO_MANY_REQUESTS);
+        lastRumAttempt=Instant.now();
+        try{
+            JsonNode descriptor=new RumDiscovery(http,json,baseUrl,token).descriptor(metric);
+            String selector=RumScopedSelector.build(descriptor,platform,application,aggregation,osKey,osValue);
+            Instant end=Instant.now().truncatedTo(java.time.temporal.ChronoUnit.MINUTES).minusSeconds(60);
+            Instant start=end.minusSeconds(minutes*60L);
+            HttpHeaders headers=new HttpHeaders();headers.set("Authorization","Api-Token "+token);
+            UriComponentsBuilder builder=UriComponentsBuilder.fromHttpUrl(baseUrl+"/api/v2/metrics/query")
+                .queryParam("metricSelector",selector).queryParam("from",start.toEpochMilli()).queryParam("to",end.toEpochMilli()).queryParam("resolution","Inf");
+            if(managementZoneId!=null&&!managementZoneId.trim().isEmpty())builder.queryParam("mzSelector","mzId("+managementZoneId.trim()+")");
+            String body=http.exchange(builder.build().encode().toUri(),HttpMethod.GET,new HttpEntity<Void>(headers),String.class).getBody();
+            java.util.Map<String,Object> report=new java.util.LinkedHashMap<>();
+            report.put("platform",platform);report.put("application",application);report.put("unit",descriptor.path("unit").asText("Unknown"));
+            report.put("windowStartUtc",start.toString());report.put("windowEndUtc",end.toString());report.put("generatedAtUtc",Instant.now().toString());
+            report.put("successfulSelectors",1);report.put("configuredSelectors",1);report.put("failures",java.util.Collections.emptyList());
+            report.put("rows",RumMetricResultParser.parse(json.readTree(body),selector));
+            LOG.info("event=dynatrace_scoped_rum_success platform={} minutes={}",platform,minutes);
+            return report;
+        }catch(IllegalArgumentException error){
+            throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.BAD_REQUEST,"Unsupported metric scope or aggregation");
+        }catch(Exception error){
+            LOG.warn("event=dynatrace_scoped_rum_failed platform={} category={}",platform,error.getClass().getSimpleName());
+            throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.BAD_GATEWAY);
+        }
+    }
+
     /** Explicit platform-scoped selectors, one selector per semicolon. No scheduled calls. */
     public synchronized java.util.Map<String,Object> collectRumWindow(String platform, int minutes) {
         if (!platform.matches("WEB|ANDROID|IOS") || !java.util.Arrays.asList(5,15,30,60).contains(minutes))
