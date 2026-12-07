@@ -61,6 +61,25 @@ public class DynatraceMetricConnector implements MonitoringConnector {
     private final java.util.Map<String, java.util.Map<String,Object>> rumCache = new java.util.HashMap<>();
     private final java.util.Map<String, Instant> rumCacheEnds = new java.util.HashMap<>();
     private Instant lastRumAttempt = Instant.EPOCH;
+    private java.util.Map<String,Object> discoveryCache;
+    private Instant discoveryAt=Instant.EPOCH;
+    public synchronized java.util.Map<String,Object> discoverRum() {
+        if(discoveryCache!=null&&Instant.now().isBefore(discoveryAt.plusSeconds(300)))return discoveryCache;
+        if(Instant.now().isBefore(discoveryAt.plusSeconds(30)))
+            throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.TOO_MANY_REQUESTS);
+        discoveryAt=Instant.now();
+        discoveryCache=null;
+        try {
+            discoveryCache=new RumDiscovery(http,json,baseUrl,token).discover();
+            LOG.info("event=dynatrace_rum_discovery_success");
+            return discoveryCache;
+        }catch(Exception error){
+            int status=error instanceof HttpStatusCodeException?((HttpStatusCodeException)error).getRawStatusCode():0;
+            LOG.warn("event=dynatrace_rum_discovery_failed providerStatus={} category={}",status,error.getClass().getSimpleName());
+            throw new org.springframework.web.server.ResponseStatusException(status==401||status==403?
+                org.springframework.http.HttpStatus.FORBIDDEN:org.springframework.http.HttpStatus.BAD_GATEWAY);
+        }
+    }
 
     /** Explicit platform-scoped selectors, one selector per semicolon. No scheduled calls. */
     public synchronized java.util.Map<String,Object> collectRumWindow(String platform, int minutes) {
