@@ -35,7 +35,7 @@ class BigQueryServiceLifecycleSqlTest {
         assertTrue(sql.contains("WHEN last_signal.ts=start_ts THEN 'AMBIGUOUS'"));
         assertTrue(sql.contains("COUNT(DISTINCT outcome)=1"));
         assertTrue(sql.contains("ORDER BY t.event_timestamp DESC LIMIT 1"));
-        assertTrue(sql.contains("SELECT kind,label,transactions,events,successes,failures,no_outcome,unknown_outcome,observing,samples,avg_ms,p95_ms"));
+        assertTrue(sql.contains("SELECT kind,label,transactions,events,successes,failures,no_outcome,unknown_outcome,observing,samples,avg_ms,p95_ms,p50_ms,p99_ms"));
         assertTrue(sql.contains("LIMIT 5001"));
     }
     private final ObjectMapper json=new ObjectMapper();
@@ -45,20 +45,26 @@ class BigQueryServiceLifecycleSqlTest {
     }
     @Test void reconcilesOutcomeCategoriesAndRepeatedStarts(){
         ArrayNode rows=json.createArrayNode();
-        row(rows,"SERVICE","XX-001",10,12,3,2,2,1,2,3,1000,2000);
-        row(rows,"QUALITY","START_ELIGIBLE",0,12,0,0,0,0,0,0,null,null);
-        row(rows,"QUALITY","START_INVALID_CORRELATION",0,4,0,0,0,0,0,0,null,null);
+        row(rows,"SERVICE","XX-001",10,12,3,2,2,1,2,3,1000,2000,800,2500);
+        row(rows,"QUALITY","START_ELIGIBLE",0,12,0,0,0,0,0,0,null,null,null,null);
+        row(rows,"QUALITY","START_INVALID_CORRELATION",0,4,0,0,0,0,0,0,null,null,null,null);
         assertEquals(3,ServiceLifecycleResultParser.parse(rows,false,15).size());
         rows.remove(1);
         assertThrows(BigQueryCollectionException.class,()->ServiceLifecycleResultParser.parse(rows,false,15));
     }
+    @Test void rejectsUnorderedPercentiles(){
+        ArrayNode rows=json.createArrayNode();
+        row(rows,"SERVICE","XX-001",1,1,1,0,0,0,0,1,1000,2000,3000,4000);
+        row(rows,"QUALITY","START_ELIGIBLE",0,1,0,0,0,0,0,0,null,null,null,null);
+        assertThrows(BigQueryCollectionException.class,()->ServiceLifecycleResultParser.parse(rows,false,15));
+    }
     @Test void rejectsUnreconciledOutcomesAndUnsupportedIdentifiers(){
         ArrayNode invalid=json.createArrayNode();
-        row(invalid,"SERVICE","XX-001",5,5,3,1,0,0,0,3,1000,2000);
+        row(invalid,"SERVICE","XX-001",5,5,3,1,0,0,0,3,1000,2000,800,2500);
         assertThrows(BigQueryCollectionException.class,()->ServiceLifecycleResultParser.parse(invalid,false,15));
         ArrayNode numeric=json.createArrayNode();
-        row(numeric,"SERVICE","123",1,1,0,0,0,0,1,0,null,null);
-        row(numeric,"QUALITY","START_ELIGIBLE",0,1,0,0,0,0,0,0,null,null);
+        row(numeric,"SERVICE","123",1,1,0,0,0,0,1,0,null,null,null,null);
+        row(numeric,"QUALITY","START_ELIGIBLE",0,1,0,0,0,0,0,0,null,null,null,null);
         assertEquals(2,ServiceLifecycleResultParser.parse(numeric,true,15).size());
         assertThrows(BigQueryCollectionException.class,()->ServiceLifecycleResultParser.parse(numeric,false,15));
         assertEquals(Collections.emptyList(),ServiceLifecycleResultParser.parse(json.createArrayNode(),false,15));
