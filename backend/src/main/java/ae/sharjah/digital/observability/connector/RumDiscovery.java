@@ -58,7 +58,7 @@ final class RumDiscovery {
             JsonNode root=json.readTree(http.exchange(uri.build().encode().toUri(),HttpMethod.GET,new HttpEntity<Void>(headers),String.class).getBody());
             if(!root.path(field).isArray())throw new IllegalStateException("Invalid discovery result");
             for(JsonNode item:root.path(field))result.add(item);
-            cursor=root.path("nextPageKey").asText("");
+            cursor=root.path("nextPageKey").isNull()?"":root.path("nextPageKey").asText("");
             if(cursor.isEmpty())return result;
             if(!seen.add(cursor))throw new IllegalStateException("Repeated discovery cursor");
         }
