@@ -18,15 +18,23 @@
         <div><small>Identifier format coverage</small><strong>{{(coverage | number:'1.0-1') ?? '—'}}<ng-container *ngIf="coverage!==null">%</ng-container></strong></div>
         <div><small>Peak bucket events</small><strong>{{peak?.events | number}}</strong><small *ngIf="peak">{{peak.startUtc | date:'short'}}</small></div>
       </div>
+      <p class="note">The KPI cards above describe events, independently of the chart metric.</p>
+      <div class="kpis" *ngIf="snapshotRow as s"><div><small>Distinct users (usage snapshot)</small><strong>{{s.users | number}}</strong></div><div><small>Distinct sessions (usage snapshot)</small><strong>{{s.sessions | number}}</strong></div><div><small>Window end to report generation</small><strong>{{(reportLagMinutes | number:'1.0-1') ?? '—'}} min</strong></div></div>
+      <p class="note">Distinct totals are from the earlier full-window usage query, not summed buckets. Window-to-generation time is not export freshness.</p>
       <p *ngIf="snapshotChanged" class="note">The usage total differs from the earlier usage snapshot. GA4 export data may have changed between requests; this trend is a separate query, not a frozen snapshot.</p>
       <p *ngIf="partialLastBucket" class="note">The final bucket is shorter than the others. Compare raw counts with care.</p>
       <div class="controls"><label>Chart metric <select [(ngModel)]="metric"><option value="events">Observed events</option><option value="sessions">Distinct sessions</option><option value="users">Distinct users</option><option value="share">Share of matched events</option></select></label></div>
-      <div class="service-trend-scroll">
-        <div class="service-trend-chart" role="img" [attr.aria-label]="metricLabel+' over time; exact values in the table below'" [style.min-width.px]="chartWidth">
-          <div class="service-trend-bar" *ngFor="let p of points" [title]="tooltip(p)"><div [class.unavailable]="value(p)===null" [style.height.%]="barHeight(p)"></div></div>
+      <div class="service-trend-layout">
+        <div class="service-trend-y-axis" aria-hidden="true"><span *ngFor="let tick of ticks">{{tick | number:'1.0-2'}}{{metric==='share'?'%':''}}</span></div>
+        <div class="service-trend-scroll">
+          <div [style.min-width.px]="chartWidth">
+            <div class="service-trend-chart" role="group" [attr.aria-label]="metricLabel+' over time'">
+              <div class="service-trend-bar" *ngFor="let p of points" tabindex="0" [title]="tooltip(p)" [attr.aria-label]="tooltip(p)"><div [class.unavailable]="value(p)===null" [style.height.%]="barHeight(p)"></div><span class="service-trend-tooltip">{{tooltip(p)}}</span></div>
+            </div>
+            <div class="service-trend-axis service-trend-bucket-labels"><span *ngFor="let p of points" [title]="p.startUtc | date:'medium'">{{p.startUtc | date:'MMM d, HH:mm'}}</span></div>
+          </div>
         </div>
       </div>
-      <div class="service-trend-axis"><span>{{r.windowStartUtc | date:'short'}}</span><span>{{r.windowEndUtc | date:'short'}}</span></div>
       <details><summary>Exact bucket values ({{points.length}})</summary>
         <div class="table-scroll"><table><thead><tr><th>Start</th><th>End (exclusive)</th><th>Service events</th><th>Distinct sessions</th><th>Distinct users</th><th>All selected events</th><th>Matched ID events</th><th>Share %</th></tr></thead><tbody>
           <tr *ngFor="let p of points"><td>{{p.startUtc | date:'short'}}</td><td>{{p.endUtc | date:'short'}}</td><td>{{p.events | number}}</td><td>{{p.sessions | number}}</td><td>{{p.users | number}}</td><td>{{p.totalEvents | number}}</td><td>{{p.matchedEvents | number}}</td><td>{{(share(p) | number:'1.0-1') ?? '—'}}</td></tr>
