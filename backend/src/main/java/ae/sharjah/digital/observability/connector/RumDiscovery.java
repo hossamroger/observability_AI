@@ -45,6 +45,15 @@ final class RumDiscovery {
         result.put("metrics",descriptors);result.put("applications",applications);result.put("generatedAtUtc",Instant.now().toString());
         return result;
     }
+    JsonNode descriptor(String metric) throws Exception {
+        if(!metric.matches("builtin:apps\\.[A-Za-z0-9_.-]+"))throw new IllegalArgumentException("Invalid metric");
+        HttpHeaders headers=new HttpHeaders();headers.set("Authorization","Api-Token "+token);
+        java.net.URI uri=UriComponentsBuilder.fromHttpUrl(baseUrl+"/api/v2/metrics").pathSegment(metric).build().encode().toUri();
+        JsonNode result=json.readTree(http.exchange(uri,HttpMethod.GET,new HttpEntity<Void>(headers),String.class).getBody());
+        if(!metric.equals(result.path("metricId").asText())||!result.path("dimensionDefinitions").isArray())
+            throw new IllegalArgumentException("Missing descriptor dimensions");
+        return result;
+    }
     private List<JsonNode> pages(String path,String field,String... params) throws Exception {
         List<JsonNode> result=new ArrayList<>();
         String cursor=null;Set<String> seen=new HashSet<>();
