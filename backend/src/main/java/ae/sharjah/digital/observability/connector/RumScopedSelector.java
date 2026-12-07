@@ -12,6 +12,8 @@ final class RumScopedSelector {
             ||!application.matches((web?"APPLICATION":"MOBILE_APPLICATION")+"-[A-Fa-f0-9]{16}")
             ||!aggregation.matches("auto|value|avg|min|max|sum|count|median|percentile\\((50|95|99)\\)"))
             throw new IllegalArgumentException("Invalid report selection");
+        if(metric.startsWith("builtin:apps.web.")&&!web || (metric.startsWith("builtin:apps.mobile.")||metric.startsWith("builtin:apps.other."))&&web)
+            throw new IllegalArgumentException("Metric is incompatible with selected platform");
         Set<String> dimensions=new HashSet<>(),aggregations=new HashSet<>(),transforms=new HashSet<>();
         for(JsonNode d:descriptor.path("dimensionDefinitions"))dimensions.add(d.path("key").asText());
         for(JsonNode a:descriptor.path("aggregationTypes"))aggregations.add(a.asText());
@@ -22,10 +24,17 @@ final class RumScopedSelector {
         if(!dimensions.contains(appKey))throw new IllegalArgumentException("No application dimension");
         String filter="eq("+quote(appKey)+","+quote(application)+")";
         if(!web){
+            if("dt.entity.os".equals(osKey)&&dimensions.contains(osKey)){
+                String expected="IOS".equals(platform)?"iOS":"Android";
+                if(!expected.equals(osValue))throw new IllegalArgumentException("Operating system mismatch");
+                String entitySelector="type("+quote("OS")+"),entityName.equals("+quote(expected)+")";
+                filter="and("+filter+",in("+quote(osKey)+",entitySelector("+quote(entitySelector)+")))";
+            }else{
             if(!dimensions.contains(osKey)||!osKey.matches("(?i)(os|os[ _.-]?type|operating[ _.-]?system|dt\\.os\\.type)")
                 ||!osValue.equalsIgnoreCase("IOS".equals(platform)?"iOS":"Android"))
                 throw new IllegalArgumentException("Verified operating system dimension required");
             filter="and("+filter+",eq("+quote(osKey)+","+quote(osValue)+"))";
+            }
         }
         return metric+":filter("+filter+"):"+aggregation;
     }
