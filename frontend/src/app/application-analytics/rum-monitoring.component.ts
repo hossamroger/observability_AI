@@ -5,7 +5,7 @@ import { HttpClient } from '@angular/common/http';
 import { Subscription } from 'rxjs';
 
 interface RumPoint {label:string;value:number|null;}
-interface RumKpi {key:string;label:string;group:string;metric:string;unit?:string;aggregation:string;split:string;status:string;selector?:string;rows:RumPoint[];}
+interface RumKpi {key:string;label:string;group:string;metric:string;unit?:string;aggregation:string;split:string;status:string;diagnostic?:string;selector?:string;rows:RumPoint[];}
 interface RumDashboard {platform:string;application:string;windowStartUtc:string;windowEndUtc:string;generatedAtUtc:string;metrics:RumKpi[];}
 
 @Component({

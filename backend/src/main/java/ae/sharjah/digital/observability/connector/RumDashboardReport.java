@@ -33,11 +33,12 @@ final class RumDashboardReport {
             new Metric("cls","web.cumulativeLayoutShift.load.browser","Load action CLS P95","percentile(95)","Experience",""));
         return Arrays.asList(
             new Metric("sessions","mobile.sessionCount","Captured sessions","value","Activity",""),
-            new Metric("crashes","other.crashCount.os","Crash occurrences","value","Stability",""),
+            new Metric("crashes","other.crashCount.osAndVersion-std","Crash occurrences","value","Stability",""),
             new Metric("affected","other.crashAffectedUsers.os","Estimated crash-affected users","value","Stability",""),
+            new Metric("crashFree","other.crashFreeUsersRate.os","Estimated crash-free users rate","value","Stability",""),
             new Metric("errors","mobile.reportedErrorCount","Reported errors","value","Stability",""),
             new Metric("versionSessions","mobile.sessionCount","Captured sessions by version","value","Versions","App Version"),
-            new Metric("versionCrashes","other.crashCount.osAndVersion","Crash occurrences by version","value","Versions","App Version"),
+            new Metric("versionCrashes","other.crashCount.osAndVersion-std","Crash occurrences by version","value","Versions","App Version"),
             new Metric("versionAffected","other.crashAffectedUsers.osAndVersion-std","Estimated crash-affected users by version","value","Versions","App Version"),
             new Metric("apdex","other.apdex.osAndVersion","Apdex by version","value","Experience","App Version"),
             new Metric("network","other.requestTimes.osAndVersion","Average request duration by version","avg","Network","App Version"));
@@ -51,19 +52,22 @@ final class RumDashboardReport {
             item.put("key",m.key);item.put("label",m.label);item.put("group",m.group);item.put("metric",m.id);
             item.put("aggregation",m.aggregation);item.put("split",m.split);
             item.put("rows",Collections.emptyList());
+            String phase="DESCRIPTOR";
             try{
                 JsonNode d=descriptors.get(m.id);
                 if(d==null){d=new RumDiscovery(http,json,baseUrl,token).descriptor(m.id);descriptors.put(m.id,d);}
                 item.put("unit",d.path("unit").asText("Unknown"));
+                phase="SCOPE";
                 String selector=selector(d,platform,application,m.aggregation,m.split);
                 item.put("selector",selector);
+                phase="QUERY";
                 List<Map<String,Object>> rows=query(selector,start,end,m.split);
                 item.put("rows",rows);
                 item.put("status",rows.stream().anyMatch(row->row.get("value")!=null)?"OK":"NO_DATA");
-            }catch(IllegalArgumentException e){item.put("status","UNSUPPORTED");}
+            }catch(IllegalArgumentException e){item.put("status","QUERY".equals(phase)?"INVALID_RESULT":"UNSUPPORTED");item.put("diagnostic",phase+": "+("SCOPE".equals(phase)?e.getMessage():"Invalid or incomplete metric response"));}
             catch(HttpStatusCodeException e){
-                item.put("status",e.getRawStatusCode()==404?"UNAVAILABLE":"HTTP_"+e.getRawStatusCode());
-            }catch(Exception e){item.put("status","FAILED");}
+                item.put("status",e.getRawStatusCode()==404?"UNAVAILABLE":"HTTP_"+e.getRawStatusCode());item.put("diagnostic",phase+" HTTP "+e.getRawStatusCode());
+            }catch(Exception e){item.put("status","FAILED");item.put("diagnostic",phase+" failed");}
             LOG.info("event=rum_dashboard_metric platform={} metric={} status={}",platform,m.key,item.get("status"));
             metrics.add(item);
         }
@@ -74,8 +78,21 @@ final class RumDashboardReport {
         return report;
     }
     static String selector(JsonNode descriptor,String platform,String application,String aggregation,String split){
+        String osKey="";
+        if(!"WEB".equals(platform)){
+            Set<String> keys=new LinkedHashSet<>();
+            for(JsonNode d:descriptor.path("dimensionDefinitions"))keys.add(d.path("key").asText());
+            if(keys.contains("dt.entity.os"))osKey="dt.entity.os";
+            else{
+                for(String key:keys)if(key.matches("(?i)(os|os[ _.-]?type|operating[ _.-]?system|dt\\.os\\.type)")){
+                    if(!osKey.isEmpty())throw new IllegalArgumentException("Ambiguous OS dimension");
+                    osKey=key;
+                }
+                if(osKey.isEmpty())throw new IllegalArgumentException("No supported OS dimension");
+            }
+        }
         String scoped=RumScopedSelector.build(descriptor,platform,application,aggregation,
-            "WEB".equals(platform)?"":"dt.entity.os","WEB".equals(platform)?"":"IOS".equals(platform)?"iOS":"Android");
+            osKey,"WEB".equals(platform)?"":"IOS".equals(platform)?"iOS":"Android");
         boolean supported=false,dimension=split.isEmpty();
         for(JsonNode t:descriptor.path("transformations"))if("splitBy".equals(t.asText()))supported=true;
         for(JsonNode d:descriptor.path("dimensionDefinitions"))if(split.equals(d.path("key").asText()))dimension=true;

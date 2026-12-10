@@ -6,7 +6,7 @@
   <ng-container *ngIf="report as r">
     <p class="context">{{r.windowStartUtc | date:'medium'}} – {{r.windowEndUtc | date:'medium'}} · {{available}} / {{metrics.length}} metrics with data · generated {{r.generatedAtUtc | date:'medium'}}</p>
     <p *ngIf="available!==metrics.length" class="context">Partial coverage. Missing, unsupported or failed metrics are not zero. See Technical details.</p>
-    <div class="kpis"><article *ngFor="let m of cards"><small>{{m.group}} · {{m.label}}</small><strong>{{display(value(m.key),m.unit)}} <small>{{unit(m.unit)}}</small></strong><span>{{m.status==='OK'?'Observed':m.status}}</span></article></div>
+    <div class="kpis"><article *ngFor="let m of cards"><small>{{m.group}} · {{m.label}}</small><strong>{{display(value(m.key),m.unit)}} <small>{{unit(m.unit)}}</small></strong><span>{{m.status==='OK'?'Observed':m.status}}</span><small *ngIf="m.diagnostic">{{m.diagnostic}}</small></article></div>
     <section *ngIf="platform!=='WEB'">
       <h3>App version activity &amp; stability</h3>
       <p class="context">Session share is shown only when the version counts reconcile with the independently requested total. It is not installation or unique-user adoption.</p>
@@ -17,6 +17,6 @@
       <p *ngIf="!versions.length">No version series available.</p>
       <p class="context">Crash occurrences are not crashed sessions. Estimated distinct users are not summed across versions. Crash-free rates are withheld pending verified denominators.</p>
     </section>
-    <details><summary>Technical details &amp; coverage</summary><div class="table-scroll"><table><thead><tr><th>Metric</th><th>Status</th><th>Unit</th><th>Selector</th></tr></thead><tbody><tr *ngFor="let m of metrics"><td>{{m.metric}}</td><td>{{m.status}}</td><td>{{m.unit || '—'}}</td><td>{{m.selector || '—'}}</td></tr></tbody></table></div></details>
+    <details><summary>Technical details &amp; coverage</summary><div class="table-scroll"><table><thead><tr><th>Metric</th><th>Status</th><th>Diagnostic</th><th>Unit</th><th>Selector</th></tr></thead><tbody><tr *ngFor="let m of metrics"><td>{{m.metric}}</td><td>{{m.status}}</td><td>{{m.diagnostic || '—'}}</td><td>{{m.unit || '—'}}</td><td>{{m.selector || '—'}}</td></tr></tbody></table></div></details>
   </ng-container>
 </section>
