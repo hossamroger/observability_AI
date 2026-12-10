@@ -1,0 +1,22 @@
+<section class="rum-dashboard">
+  <header><div><h2>RUM monitoring overview</h2><p>{{applicationName || 'Select an application'}} · {{platform}} · Dynatrace Classic</p></div><div class="controls"><label>Window <select [(ngModel)]="minutes" (ngModelChange)="reset()" [disabled]="loading"><option *ngFor="let n of [5,15,30,60]" [ngValue]="n">{{n}} minutes</option></select></label><button type="button" (click)="load()" [disabled]="loading||!application">{{loading?'Loading…':'Load dashboard'}}</button></div></header>
+  <p *ngIf="!application">Discover applications and select a verified application below.</p>
+  <p *ngIf="error" role="alert">{{error}}</p>
+  <p *ngIf="loading" role="status">Loading aligned metric windows…</p>
+  <ng-container *ngIf="report as r">
+    <p class="context">{{r.windowStartUtc | date:'medium'}} – {{r.windowEndUtc | date:'medium'}} · {{available}} / {{metrics.length}} metrics with data · generated {{r.generatedAtUtc | date:'medium'}}</p>
+    <p *ngIf="available!==metrics.length" class="context">Partial coverage. Missing, unsupported or failed metrics are not zero. See Technical details.</p>
+    <div class="kpis"><article *ngFor="let m of cards"><small>{{m.group}} · {{m.label}}</small><strong>{{display(value(m.key),m.unit)}} <small>{{unit(m.unit)}}</small></strong><span>{{m.status==='OK'?'Observed':m.status}}</span></article></div>
+    <section *ngIf="platform!=='WEB'">
+      <h3>App version activity &amp; stability</h3>
+      <p class="context">Session share is shown only when the version counts reconcile with the independently requested total. It is not installation or unique-user adoption.</p>
+      <p *ngIf="!sessionCoverage" class="context">Version session counts do not reconcile with the total, or required values are unavailable. Session shares are withheld.</p>
+      <div class="table-scroll"><table><thead><tr><th>Version</th><th>Sessions</th><th>Session share</th><th>Crashes</th><th>Estimated affected users</th><th>Apdex (native)</th><th>Avg request duration ({{unit(metric('network')?.unit)}})</th></tr></thead><tbody>
+      <tr *ngFor="let v of versions"><td>{{v}}</td><td>{{display(value('versionSessions',v))}}</td><td><ng-container *ngIf="adoption(v)!==null;else unavailable"><div class="share"><div [style.width.%]="adoption(v)"></div></div>{{adoption(v) | number:'1.0-1'}}%</ng-container><ng-template #unavailable>—</ng-template></td><td>{{display(value('versionCrashes',v))}}</td><td>{{display(value('versionAffected',v))}}</td><td>{{display(value('apdex',v))}}</td><td>{{display(value('network',v),metric('network')?.unit)}}</td></tr>
+      </tbody></table></div>
+      <p *ngIf="!versions.length">No version series available.</p>
+      <p class="context">Crash occurrences are not crashed sessions. Estimated distinct users are not summed across versions. Crash-free rates are withheld pending verified denominators.</p>
+    </section>
+    <details><summary>Technical details &amp; coverage</summary><div class="table-scroll"><table><thead><tr><th>Metric</th><th>Status</th><th>Unit</th><th>Selector</th></tr></thead><tbody><tr *ngFor="let m of metrics"><td>{{m.metric}}</td><td>{{m.status}}</td><td>{{m.unit || '—'}}</td><td>{{m.selector || '—'}}</td></tr></tbody></table></div></details>
+  </ng-container>
+</section>
