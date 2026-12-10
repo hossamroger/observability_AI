@@ -1,3 +1,4 @@
+import { RumMonitoringComponent } from './rum-monitoring.component';
 import { CommonModule } from '@angular/common';
 import { Component, Input, OnChanges, OnDestroy } from '@angular/core';
 import { FormsModule } from '@angular/forms';
@@ -10,10 +11,11 @@ interface RumDiscovery {applications:RumApp[];metrics:RumMetric[];generatedAtUtc
 interface RumRow { selector:string;metric:string;dimensions:(string|null)[];value:number|null; }
 interface RumReport {application?:string;unit?:string;platform:string;windowStartUtc:string;windowEndUtc:string;generatedAtUtc:string;successfulSelectors:number;configuredSelectors:number;failures:string[];rows:RumRow[];}
 @Component({
-  selector:'app-rum',standalone:true,imports:[CommonModule,FormsModule],
+  selector:'app-rum',standalone:true,imports:[CommonModule,FormsModule,RumMonitoringComponent],
   template: `
+    <app-rum-monitoring [platform]="platform" [application]="applicationId" [applicationName]="applicationName"></app-rum-monitoring>
     <section class="service-panel">
-      <h2>Dynatrace Real User Monitoring</h2>
+      <h2>Application configuration &amp; metric explorer</h2>
       <p>RUM Classic · {{platform}} · independent of GA4. Values use the configured selector's native unit and aggregation.</p>
       <div class="discovery">
         <button type="button" (click)="discover()" [disabled]="discovering">{{discovering?'Discovering…':'Discover applications & metrics'}}</button>
@@ -25,11 +27,12 @@ interface RumReport {application?:string;unit?:string;platform:string;windowStar
           </label>
           <p *ngIf="platform!=='WEB'">Confirm the mobile application and OS independently; a mobile entity can contain both operating systems.</p>
           <p>Mapping is saved in this browser and used for scoped reports. Confirm that the selected application belongs to the intended environment.</p>
+          <details><summary>Advanced metric explorer</summary>
           <label>Search metrics <input type="search" [(ngModel)]="metricSearch" placeholder="Crash, action, Apdex…"></label>
           <p>{{filteredMetrics.length}} platform-compatible candidates · first 100 shown</p>
           <div class="table-scroll"><table><thead><tr><th>Metric / ID</th><th>Unit</th><th>Aggregations</th><th>Dimensions</th></tr></thead><tbody>
             <tr *ngFor="let m of filteredMetrics.slice(0,100)"><td><button type="button" (click)="selectMetric(m.id)" [disabled]="loading||descriptorLoading">{{m.name}}</button><br><small>{{m.id}}</small></td><td>{{m.unit}}</td><td>{{(m.aggregations||[]).join(', ')}}</td><td><div *ngFor="let dim of m.dimensions || []">{{dim.key}}</div><small *ngIf="!m.dimensions?.length">Open metric to inspect</small></td></tr>
-          </tbody></table></div>
+          </tbody></table></div></details>
         </ng-container>
       </div>
       <p *ngIf="descriptorLoading" role="status">Loading metric descriptor…</p>
@@ -48,9 +51,9 @@ interface RumReport {application?:string;unit?:string;platform:string;windowStar
         <p>Application: {{r.application}} · Native unit: {{r.unit}}</p><p>Successful selectors: {{r.successfulSelectors}} / {{r.configuredSelectors}} · {{r.rows.length}} series</p>
         <p role="alert" *ngIf="r.failures.length">Incomplete report: {{r.failures.join(', ')}}. Missing metrics are not zero.</p>
         <p *ngIf="!r.rows.length">No aggregate values returned.</p>
-        <div class="table-scroll"><table class="service-table"><thead><tr><th>Configured selector / metric</th><th>Dimensions (source order)</th><th>Native value</th></tr></thead><tbody>
+        <details><summary>Raw metric results</summary><div class="table-scroll"><table class="service-table"><thead><tr><th>Configured selector / metric</th><th>Dimensions (source order)</th><th>Native value</th></tr></thead><tbody>
           <tr *ngFor="let row of r.rows"><td>{{row.selector}}<br><small>{{row.metric}}</small></td><td>{{row.dimensions.join(' / ') || 'All selected dimensions'}}</td><td>{{row.value===null?'Unavailable':(row.value | number:'1.0-3')}}</td></tr>
-        </tbody></table></div>
+        </tbody></table></div></details>
       </ng-container>
       <p>Platform and application isolation depend on verified server-side selector filters. Do not compare different metric units or sum distinct counts.</p>
     </section>`,
@@ -89,6 +92,7 @@ export class RumComponent implements OnChanges,OnDestroy {
   }
   private discoveryRequest?:Subscription;
   discovery?:RumDiscovery;discovering=false;discoveryError='';applicationId='';metricSearch='';
+  get applicationName():string{return this.applications.find(a=>a.id===this.applicationId)?.name??'';}
   get applications():RumApp[]{return (this.discovery?.applications??[]).filter(a=>a.type===(this.platform==='WEB'?'APPLICATION':'MOBILE_APPLICATION'));}
   get filteredMetrics():RumMetric[]{
     const q=this.metricSearch.trim().toLowerCase();
@@ -110,7 +114,7 @@ export class RumComponent implements OnChanges,OnDestroy {
     try{localStorage.setItem('rum.application.'+this.platform,this.applicationId);}catch{}
   }
   constructor(private readonly http:HttpClient){}
-  ngOnChanges():void{this.reset();this.descriptorRequest?.unsubscribe();this.descriptor=undefined;this.descriptorLoading=false;this.restoreMapping();}
+  ngOnChanges():void{this.reset();this.descriptorRequest?.unsubscribe();this.descriptor=undefined;this.descriptorLoading=false;this.restoreMapping();if(!this.discovery)this.discover();}
   ngOnDestroy():void{this.request?.unsubscribe();this.discoveryRequest?.unsubscribe();this.descriptorRequest?.unsubscribe();}
   reset():void{this.request?.unsubscribe();this.loading=false;this.error='';this.report=undefined;}
   load():void{
