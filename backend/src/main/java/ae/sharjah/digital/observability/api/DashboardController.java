@@ -64,6 +64,13 @@ public class DashboardController {
         return dynatrace.discoverRum();
     }
 
+    @GetMapping("/rum-dashboard")
+    public Map<String,Object> rumDashboard(@org.springframework.web.bind.annotation.RequestParam String platform,
+            @org.springframework.web.bind.annotation.RequestParam String application,
+            @org.springframework.web.bind.annotation.RequestParam(defaultValue="30") int minutes){
+        if(demoMode||dynatrace==null)throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.SERVICE_UNAVAILABLE);
+        return dynatrace.collectRumDashboard(platform,application,minutes);
+    }
     @GetMapping("/rum-descriptor")
     public com.fasterxml.jackson.databind.JsonNode rumDescriptor(@org.springframework.web.bind.annotation.RequestParam String metric){
         if(demoMode||dynatrace==null)throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.SERVICE_UNAVAILABLE);
