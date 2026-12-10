@@ -119,6 +119,26 @@ public class DynatraceMetricConnector implements MonitoringConnector {
         }
     }
 
+    private final java.util.Map<String,java.util.Map<String,Object>> dashboardCache=new java.util.LinkedHashMap<>();
+    public synchronized java.util.Map<String,Object> collectRumDashboard(String platform,String application,int minutes){
+        if(!rumEnabled)throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.SERVICE_UNAVAILABLE);
+        if(platform==null||application==null||!platform.matches("WEB|ANDROID|IOS")||
+            !application.matches(("WEB".equals(platform)?"APPLICATION":"MOBILE_APPLICATION")+"-[A-Fa-f0-9]{16}")||
+            !java.util.Arrays.asList(5,15,30,60).contains(minutes))
+            throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.BAD_REQUEST);
+        Instant end=Instant.now().truncatedTo(java.time.temporal.ChronoUnit.MINUTES).minusSeconds(60);
+        String key=platform+"|"+application+"|"+minutes+"|"+end;
+        if(dashboardCache.containsKey(key))return dashboardCache.get(key);
+        if(Instant.now().isBefore(lastRumAttempt.plusSeconds(30)))
+            throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.TOO_MANY_REQUESTS);
+        lastRumAttempt=Instant.now();
+        java.util.Map<String,Object> result=new RumDashboardReport(http,json,baseUrl,token,managementZoneId)
+            .load(platform,application,end.minusSeconds(minutes*60L),end);
+        dashboardCache.put(key,result);
+        while(dashboardCache.size()>12)dashboardCache.remove(dashboardCache.keySet().iterator().next());
+        return result;
+    }
+
     /** Explicit platform-scoped selectors, one selector per semicolon. No scheduled calls. */
     public synchronized java.util.Map<String,Object> collectRumWindow(String platform, int minutes) {
         if (!platform.matches("WEB|ANDROID|IOS") || !java.util.Arrays.asList(5,15,30,60).contains(minutes))
