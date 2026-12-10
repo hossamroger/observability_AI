@@ -16,6 +16,14 @@ class RumDashboardReportTest {
         assertTrue(RumDashboardReport.selector(descriptor(),"IOS",app,"value","App Version").endsWith(":splitBy(\"App Version\"):value"));
         assertThrows(IllegalArgumentException.class,()->RumDashboardReport.selector(descriptor(),"IOS",app,"value","Wrong"));
     }
+    @Test void supportsLiteralOsDimensionWhenDeclared() throws Exception {
+        JsonNode d=descriptor();
+        ((com.fasterxml.jackson.databind.node.ObjectNode)d.path("dimensionDefinitions").get(1)).put("key","OS");
+        String selector=RumDashboardReport.selector(d,"IOS","MOBILE_APPLICATION-0123456789ABCDEF","value","");
+        assertTrue(selector.contains("eq(\"OS\",\"iOS\")"));
+        ((com.fasterxml.jackson.databind.node.ObjectNode)d.path("dimensionDefinitions").get(1)).put("key","Unknown");
+        assertThrows(IllegalArgumentException.class,()->RumDashboardReport.selector(d,"IOS","MOBILE_APPLICATION-0123456789ABCDEF","value",""));
+    }
     private Map<String,Object> row(List<String> dims,Double value){
         Map<String,Object> row=new HashMap<>();row.put("dimensions",dims);row.put("value",value);return row;
     }
